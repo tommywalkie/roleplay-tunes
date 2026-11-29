@@ -18,7 +18,7 @@ import {
 } from '../components/Page';
 import { TileGrid } from '../components/Tile';
 import { sorted, type Sort } from '../components/Sort';
-import { Button, EmptyState } from '../components/ui';
+import { Button, cx, EmptyState } from '../components/ui';
 import { SceneEditor } from '../editors/SceneEditor';
 import { useI18n } from '../i18n';
 
@@ -69,7 +69,7 @@ export function ScenesPage({ me }: { me: Me }) {
         ) : found.length === 0 ? (
           <NoMatch query={query.trim()} />
         ) : (
-          <div className="pb-16 lg:pb-0">
+          <div className={cx('pb-16 lg:pb-0', pages.motion)}>
             <TileGrid ref={grid} label={tn('count.scenes', found.length)}>
               {pages.shown.map((scene) => (
                 <SceneTile key={scene.id} scene={scene} onEdit={() => setEditingId(scene.id)} />

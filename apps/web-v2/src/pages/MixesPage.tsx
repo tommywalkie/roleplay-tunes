@@ -19,7 +19,7 @@ import {
 } from '../components/Page';
 import { TileGrid } from '../components/Tile';
 import { sorted, type Sort } from '../components/Sort';
-import { Button, EmptyState } from '../components/ui';
+import { Button, cx, EmptyState } from '../components/ui';
 import { MixEditor } from '../editors/MixEditor';
 import { useI18n } from '../i18n';
 
@@ -77,7 +77,7 @@ export function MixesPage({ me }: { me: Me }) {
         ) : found.length === 0 ? (
           <NoMatch query={query.trim()} />
         ) : (
-          <div className="pb-16 lg:pb-0">
+          <div className={cx('pb-16 lg:pb-0', pages.motion)}>
             <TileGrid ref={grid} label={tn('count.mixes', found.length)}>
               {pages.shown.map((mix) => (
                 <MixTile key={mix.id} mix={mix} onEdit={() => setEditingId(mix.id)} />

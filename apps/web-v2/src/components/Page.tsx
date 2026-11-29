@@ -1,5 +1,5 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, LibraryBig, SearchX } from 'lucide-react';
-import { useCallback, useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useI18n } from '../i18n';
 import { SortControl, type Sort } from './Sort';
@@ -173,10 +173,123 @@ export function useGridColumns(grid: RefObject<HTMLElement | null>): number {
  */
 export function usePages<T>(items: T[], resetKey: string, size = PAGE_SIZE) {
   const [state, setState] = useState({ key: resetKey, page: 0 });
+  const [turn, setTurn] = useState<PageTurn>({ phase: 'idle', direction: 1 });
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   const pageCount = Math.max(1, Math.ceil(items.length / size));
   const page = Math.min(state.key === resetKey ? state.page : 0, pageCount - 1);
-  const setPage = useCallback((next: number) => setState({ key: resetKey, page: next }), [resetKey]);
-  return { page, pageCount, setPage, shown: items.slice(page * size, (page + 1) * size) };
+  const setPage = useCallback(
+    (next: number, onTurned?: () => void) => {
+      const commit = () => {
+        setState({ key: resetKey, page: next });
+        onTurned?.();
+      };
+      window.clearTimeout(timer.current);
+      if (!animatePages()) {
+        commit();
+        return;
+      }
+      const direction = next >= page ? 1 : -1;
+      setTurn({ phase: 'out', direction });
+      timer.current = window.setTimeout(() => {
+        commit();
+        setTurn({ phase: 'in', direction });
+      }, PAGE_OUT_MS);
+    },
+    [resetKey, page],
+  );
+  return {
+    page,
+    pageCount,
+    setPage,
+    shown: items.slice(page * size, (page + 1) * size),
+    /** Put on the element holding the list: the old page fades out, the new one slides in. */
+    motion: pageMotion(turn),
+  };
+}
+
+interface PageTurn {
+  phase: 'idle' | 'out' | 'in';
+  direction: 1 | -1;
+}
+
+/** How long the old page takes to fade out before the new one comes in. */
+const PAGE_OUT_MS = 120;
+
+/** Off when the reader asked for less motion, and where the browser cannot tell (tests). */
+function animatePages(): boolean {
+  if (typeof window.matchMedia !== 'function') return false;
+  return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function pageMotion({ phase, direction }: PageTurn): string {
+  if (phase === 'out') return 'opacity-0 transition-opacity duration-[120ms] ease-[var(--ease-out)]';
+  if (phase === 'in') return direction > 0 ? 'animate-page-next' : 'animate-page-previous';
+  return '';
+}
+
+/** How far a finger must travel sideways for a swipe to turn the page. */
+const SWIPE_MIN_PX = 60;
+/** A swipe must be clearly sideways: this many times wider than it is tall. */
+const SWIPE_RATIO = 1.5;
+/** A slower drag is not a swipe. */
+const SWIPE_MAX_MS = 800;
+/** Touches this close to the screen's sides belong to the system's back and forward gestures. */
+const SWIPE_EDGE_PX = 24;
+
+/** True when the touch started on something that moves sideways itself: a slider, a scroll row. */
+function handlesSideways(target: EventTarget | null, root: HTMLElement): boolean {
+  for (let el = target instanceof Element ? target : null; el && el !== root; el = el.parentElement) {
+    if (el instanceof HTMLInputElement && el.type === 'range') return true;
+    if (el.scrollWidth > el.clientWidth) {
+      const overflow = getComputedStyle(el).overflowX;
+      if (overflow === 'auto' || overflow === 'scroll') return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Turns the page on a sideways swipe across the scrolling area: right to left for the next
+ * page, left to right for the previous one. Vertical scrolling, sliders, rows that scroll
+ * sideways and the system's edge gestures are left alone.
+ */
+function useSwipePages(enabled: boolean, onSwipe: (direction: 1 | -1) => void) {
+  useEffect(() => {
+    const main = document.querySelector('main');
+    if (!enabled || !main) return;
+    let start: { x: number; y: number; at: number } | null = null;
+    const onStart = (e: TouchEvent) => {
+      const touch = e.touches[0];
+      start = null;
+      if (e.touches.length !== 1 || !touch) return;
+      if (touch.clientX < SWIPE_EDGE_PX || touch.clientX > window.innerWidth - SWIPE_EDGE_PX) return;
+      if (handlesSideways(e.target, main)) return;
+      start = { x: touch.clientX, y: touch.clientY, at: Date.now() };
+    };
+    const onEnd = (e: TouchEvent) => {
+      const touch = e.changedTouches[0];
+      const from = start;
+      start = null;
+      if (!from || !touch) return;
+      const dx = touch.clientX - from.x;
+      const dy = touch.clientY - from.y;
+      if (Date.now() - from.at > SWIPE_MAX_MS) return;
+      if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy) * SWIPE_RATIO) return;
+      onSwipe(dx < 0 ? 1 : -1);
+    };
+    const onCancel = () => {
+      start = null;
+    };
+    main.addEventListener('touchstart', onStart, { passive: true });
+    main.addEventListener('touchend', onEnd, { passive: true });
+    main.addEventListener('touchcancel', onCancel, { passive: true });
+    return () => {
+      main.removeEventListener('touchstart', onStart);
+      main.removeEventListener('touchend', onEnd);
+      main.removeEventListener('touchcancel', onCancel);
+    };
+  }, [enabled, onSwipe]);
 }
 
 /**
@@ -184,7 +297,8 @@ export function usePages<T>(items: T[], resetKey: string, size = PAGE_SIZE) {
  * list that fits on one page. With `toTop`, a new page starts the page's scroll over, so
  * the reader lands on its first item rather than at the foot where they clicked. With
  * `pinned`, the row stays on screen while the list scrolls: above the docked player and the
- * tab bar on phones and tablets, at the foot of the window on wider screens.
+ * tab bar on phones and tablets, at the foot of the window on wider screens. A pinned pager
+ * belongs to a list page, so a sideways swipe across that page turns it too.
  */
 export function Pagination({
   pages: { page, pageCount, setPage },
@@ -198,13 +312,25 @@ export function Pagination({
   className?: string;
 }) {
   const { t } = useI18n();
+  const onChange = useCallback(
+    (next: number) => {
+      // The scroll waits for the new page, so the old one does not jump while it fades out.
+      if (toTop) setPage(next, () => document.querySelector('main')?.scrollTo({ top: 0 }));
+      else setPage(next);
+    },
+    [setPage, toTop],
+  );
+  const onSwipe = useCallback(
+    (direction: 1 | -1) => {
+      const next = page + direction;
+      if (next >= 0 && next < pageCount) onChange(next);
+    },
+    [page, pageCount, onChange],
+  );
+  useSwipePages(pinned && pageCount > 1, onSwipe);
   // A pinned bar holds its place even with nothing to page through, so the list below never
   // jumps as pages appear and disappear.
   if (pageCount <= 1 && !pinned) return null;
-  const onChange = (next: number) => {
-    setPage(next);
-    if (toTop) document.querySelector('main')?.scrollTo({ top: 0 });
-  };
   return (
     <nav
       aria-label={t('pages.label')}

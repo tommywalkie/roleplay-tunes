@@ -8,7 +8,7 @@ type Pages = ReturnType<typeof usePages>;
 
 /** The `usePages` state the row reads, without the list it pages. */
 function makePages(over: Partial<Pages> = {}): Pages {
-  return { page: 0, pageCount: 3, setPage: vi.fn(), shown: [], ...over };
+  return { page: 0, pageCount: 3, setPage: vi.fn(), shown: [], motion: '', ...over };
 }
 
 function setup(pages: Partial<Pages> = {}, pinned?: boolean) {

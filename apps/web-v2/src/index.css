@@ -46,6 +46,9 @@
   --animate-enter: enter 320ms var(--ease-out) backwards;
   --animate-sheet: sheet 320ms var(--ease-out) backwards;
   --animate-fade: fade 200ms var(--ease-out) backwards;
+  /* A new page of a list comes in from the side it was turned towards. */
+  --animate-page-next: page-next 220ms var(--ease-out) backwards;
+  --animate-page-previous: page-previous 220ms var(--ease-out) backwards;
 
   @keyframes enter {
     from {
@@ -62,6 +65,18 @@
   @keyframes fade {
     from {
       opacity: 0;
+    }
+  }
+  @keyframes page-next {
+    from {
+      opacity: 0;
+      transform: translateX(16px);
+    }
+  }
+  @keyframes page-previous {
+    from {
+      opacity: 0;
+      transform: translateX(-16px);
     }
   }
   /* One-shot progress: the bar fills over the sound's own duration. */

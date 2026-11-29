@@ -129,7 +129,12 @@ export function LibraryPage() {
               ) : shownSounds.length === 0 ? (
                 <NoMatch query={query.trim()} />
               ) : (
-                <ul className="flex flex-col rounded-[16px] border border-line bg-card">
+                <ul
+                  className={cx(
+                    'flex flex-col rounded-[16px] border border-line bg-card',
+                    soundPages.motion,
+                  )}
+                >
                   {soundPages.shown.map((sound) => (
                     <SoundRow
                       key={sound.id}
@@ -163,7 +168,9 @@ export function LibraryPage() {
             ) : shownMixes.length === 0 ? (
               <NoMatch query={query.trim()} />
             ) : (
-              <ul className="flex flex-col rounded-[16px] border border-line bg-card">
+              <ul
+                className={cx('flex flex-col rounded-[16px] border border-line bg-card', mixPages.motion)}
+              >
                 {mixPages.shown.map((mix) => (
                   <MixRow
                     key={mix.id}

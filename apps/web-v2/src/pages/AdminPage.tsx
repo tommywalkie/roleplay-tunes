@@ -312,7 +312,10 @@ export function AdminPage({ me }: { me: Me }) {
               ) : (
                 // As tall as its rows: no box of its own, so the page is the one thing
                 // that scrolls.
-                <ul aria-label={t('admin.users')} className="-mx-3 flex flex-col gap-0.5">
+                <ul
+                  aria-label={t('admin.users')}
+                  className={cx('-mx-3 flex flex-col gap-0.5', pages.motion)}
+                >
                   {pages.shown.map((user) => (
                     <UserRow
                       key={user.id}
@@ -352,7 +355,10 @@ export function AdminPage({ me }: { me: Me }) {
               ) : foundMessages.length === 0 ? (
                 <NoMatch query={messageQuery.trim()} />
               ) : (
-                <ul aria-label={t('admin.contact')} className="-mx-3 flex flex-col gap-0.5">
+                <ul
+                  aria-label={t('admin.contact')}
+                  className={cx('-mx-3 flex flex-col gap-0.5', messagePages.motion)}
+                >
                   {messagePages.shown.map((message) => (
                     <MessageRow
                       key={message.id}

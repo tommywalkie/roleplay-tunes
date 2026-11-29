@@ -1,5 +1,10 @@
 import { defaultMediaSession, MediaSessionController } from './context/media-session';
-import { installGestureUnlock, primeContext } from './context/unlock';
+import {
+  installGestureUnlock,
+  isIosThirdPartyBrowser,
+  primeContext,
+  SilentAudioKeepAlive,
+} from './context/unlock';
 import { Emitter } from './emitter';
 import { Layer, type LayerFadeIn } from './graph/layer';
 import { LoopPreview } from './graph/loop-preview';
@@ -111,6 +116,8 @@ class Engine implements AudioEngine {
   private contextError: ContextFailedError | null = null;
   private removeGestureUnlock: (() => void) | null = null;
   private removeVisibility: (() => void) | null = null;
+  /** Edge, Firefox, Chrome, Opera on iOS only: lets Web Audio play through the silent switch. */
+  private readonly silentAudio = isIosThirdPartyBrowser() ? new SilentAudioKeepAlive() : null;
   private readonly store: Store<EngineSnapshot>;
   private readonly emitter = new Emitter<EngineEvents>();
   private readonly cache: BufferCache;
@@ -181,6 +188,7 @@ class Engine implements AudioEngine {
     if (this.paused) return false;
     if (ctx.state === 'running') return true;
     try {
+      this.silentAudio?.start();
       primeContext(ctx);
       await ctx.resume();
     } catch (cause) {
@@ -815,6 +823,7 @@ class Engine implements AudioEngine {
     this.layers.clear();
     this.graph?.oneshot.stopAll(0);
     this.mediaSession?.dispose();
+    this.silentAudio?.stop();
     this.cache.clear();
     const ctx = this.graph?.ctx;
     this.graph = null;

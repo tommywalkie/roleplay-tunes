@@ -19,7 +19,7 @@ import {
 } from '../components/Page';
 import { TileGrid } from '../components/Tile';
 import { sorted, type Sort } from '../components/Sort';
-import { Button, EmptyState } from '../components/ui';
+import { Button, cx, EmptyState } from '../components/ui';
 import { SoundEditor } from '../editors/SoundEditor';
 import { UploadDialog } from '../editors/UploadDialog';
 import { useI18n } from '../i18n';
@@ -60,7 +60,7 @@ export function SoundsPage({ me }: { me: Me }) {
       search={{ value: query, onChange: setQuery }}
       filters={<CategoryFilter value={categoryIds} onChange={setCategoryIds} />}
       sort={{ value: sort, onChange: setSort }}
-      bar={<Pagination pages={pages} toTop pinned />}
+      bar={<Pagination pages={pages} toTop={false} pinned />}
     >
       <QueryGate loading={sounds.isLoading} error={sounds.error} onRetry={() => void sounds.refetch()}>
         {all.length === 0 ? (
@@ -73,7 +73,7 @@ export function SoundsPage({ me }: { me: Me }) {
         ) : found.length === 0 ? (
           <NoMatch query={query.trim()} />
         ) : (
-          <div className="pb-16 lg:pb-0">
+          <div className={cx('pb-16 lg:pb-0', pages.motion)}>
             <TileGrid ref={grid} label={tn('count.sounds', found.length)}>
               {pages.shown.map((sound) => (
                 <SoundTile key={sound.id} sound={sound} onEdit={() => setEditingId(sound.id)} />
