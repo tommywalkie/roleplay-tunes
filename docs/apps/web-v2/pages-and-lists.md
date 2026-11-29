@@ -21,6 +21,17 @@ phones and tablets, and at the foot of the window on desktop — so it is reacha
 list is short. Turning a page scrolls back to the top. A new search, filter or tab returns to
 the first page.
 
+Turning a page is animated, with a button or a swipe: the old page fades out, then the new one
+fades in while sliding in from the side it was turned towards (from the right for the next page,
+from the left for the previous one). Never both pages at once. With reduced motion asked for,
+the page simply changes.
+
+On list pages, a sideways swipe across the list also turns the page: right to left for the next
+page, left to right for the previous one. Only a quick, clearly sideways swipe counts, so
+scrolling the list never turns a page. A swipe that starts on a slider, on a row that scrolls
+sideways (the category filters), or at the very edge of the screen (the system's own back
+gesture) is left alone.
+
 ## Synonyms and categories belong to each user
 
 Each user puts their own on any item they own or added.
