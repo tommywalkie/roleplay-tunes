@@ -74,6 +74,8 @@ const PROTECTED: RouteCase[] = [
   { method: 'PATCH', route: '/api/me', body: { name: 'Hijacked' } },
   { method: 'DELETE', route: '/api/me', body: { email: 'x@example.com' } },
   { method: 'POST', route: '/api/me/changelog-seen' },
+  { method: 'PUT', route: '/api/me/avatar' },
+  { method: 'DELETE', route: '/api/me/avatar' },
   { method: 'GET', route: '/api/changelog/:locale' },
   { method: 'GET', route: '/api/sounds' },
   { method: 'POST', route: '/api/sounds' },

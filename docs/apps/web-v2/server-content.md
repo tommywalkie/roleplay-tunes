@@ -32,19 +32,12 @@ one muted colour per kind, never the lamp.
 
 ## Contact form
 
-Shown only when the server is configured for one. The server decides the mode at runtime and
-hands it to the app, so a restart applies a change with no rebuild — the modes are `off`, a
-local message store, and a hosted form service.
-
-- **Local**: the dialog posts to this server (rate-limited and honeypot-checked), which stores
-  the message; an admin reads them under Messages, and the dialog confirms in place.
-- **Hosted**: the dialog *is* the form the browser posts to the service — never through `fetch`,
-  since most form services answer no CORS. The browser leaves and comes back marked, and the app
-  says "message sent" once. A provider endpoint's origin must be allowed by the server, or the
-  browser refuses to submit.
-
-Playback stops while the browser is away, and the dialog says so. Name and email are prefilled
-for a signed-in user.
+Shown only when the server is configured for one; the server tells the app at runtime, so a
+restart applies a change with no rebuild. The dialog posts to this server (rate-limited and
+honeypot-checked) and confirms in place; the page never leaves. Where the message goes is the
+server's choice: kept for the Admin page's Messages, or emailed to the server owner (see
+[`../server/content.md`](../server/content.md)). A message the server could not send shows an
+error, never a success. Name and email are prefilled for a signed-in user.
 
 ## Credits
 

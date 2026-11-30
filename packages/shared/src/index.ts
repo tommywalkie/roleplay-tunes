@@ -345,6 +345,8 @@ export const soundSchema = z.object({
   /** How many users have it in their library. */
   addedCount: z.number(),
   ownerName: z.string(),
+  /** The owner's profile picture (`/api/images/<key>`), or null when they have none. */
+  ownerAvatarUrl: z.string().nullable(),
   audioUrl: z.string(),
   mimeType: z.string(),
   sizeBytes: z.number(),
@@ -478,6 +480,8 @@ export const mixSchema = z.object({
   /** How many users have it in their library. */
   addedCount: z.number(),
   ownerName: z.string(),
+  /** The owner's profile picture (`/api/images/<key>`), or null when they have none. */
+  ownerAvatarUrl: z.string().nullable(),
   illustration: illustrationSchema,
   items: z.array(mixItemSchema),
   sceneIds: z.array(z.string()),
@@ -591,6 +595,8 @@ export const meSchema = z.object({
   termsAcceptedAt: z.string().nullable(),
   /** The server has release notes newer than the last ones this user saw. */
   changelogUnseen: z.boolean(),
+  /** The user's profile picture (`/api/images/<key>`), or null when they have none. */
+  avatarUrl: z.string().nullable(),
 });
 export type Me = z.infer<typeof meSchema>;
 
@@ -801,6 +807,8 @@ export const ERROR_CODES = [
   'signups_closed',
   'conflict',
   'rate_limited',
+  /** The mail server refused or could not be reached: the contact message was not sent. */
+  'mail_failed',
   'internal',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

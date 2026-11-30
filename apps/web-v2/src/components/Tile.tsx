@@ -35,7 +35,7 @@ interface TileProps {
   menu?: MenuItem[];
   /** Picture and name only: no meta line. */
   compact?: boolean;
-  /** A small square tile: picture and name only, and no corner button. */
+  /** A narrow tile, as tall as a compact one: picture and name only, and no corner button. */
   tiny?: boolean;
 }
 
@@ -66,29 +66,29 @@ export function Tile({
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const closeMenu = useCallback(() => setMenuAnchor(null), []);
   const hasImage = illustration.type === 'image';
+  // A 70px band on phones, so more tiles fit; 4:3 from tablet width. Every display shares it,
+  // so a tiny tile is exactly as tall as a compact one, only narrower.
+  const picture = (
+    <span className="relative block h-[70px] overflow-hidden bg-deep/40 md:h-auto md:aspect-[4/3]">
+      <Illustration value={illustration} fallback={fallback} lit={active} tile />
+      {hasImage && active && <span className="absolute inset-0 bg-lamp/10" aria-hidden />}
+    </span>
+  );
   const tap = tiny ? (
     <>
-      {/* Square at every width: the picture is most of a tiny tile. */}
-      <span className="relative block aspect-square overflow-hidden bg-deep/40">
-        <Illustration value={illustration} fallback={fallback} lit={active} tile />
-        {hasImage && active && <span className="absolute inset-0 bg-lamp/10" aria-hidden />}
-      </span>
-      {/* One line, cut if long, so every tiny tile is the same height. */}
-      <span className="flex items-center gap-1.5 px-2 pt-1.5 pb-2">
+      {picture}
+      {/* One line, cut if long, on the same 20px line as the other tiles' names. */}
+      <span className="flex items-center gap-1.5 px-2 pt-1 pb-1.5">
         <Lamp on={active} />
-        <span className="min-w-0 flex-1 truncate text-[12px] leading-4 font-medium text-ink">
+        <span className="min-w-0 flex-1 truncate text-[12px] leading-5 font-medium text-ink">
           {name}
         </span>
       </span>
     </>
   ) : (
     <>
-      {/* A 70px band on phones, so more tiles fit; 4:3 from tablet width. */}
-      <span className="relative block h-[70px] overflow-hidden bg-deep/40 md:h-auto md:aspect-[4/3]">
-        <Illustration value={illustration} fallback={fallback} lit={active} tile />
-        {hasImage && active && <span className="absolute inset-0 bg-lamp/10" aria-hidden />}
-      </span>
-      <span className={cx('flex items-center gap-2 px-3 pt-2.5', compact ? 'pb-3' : 'pb-0.5')}>
+      {picture}
+      <span className={cx('flex items-center gap-2 px-3 pt-1', compact && 'pb-1.5')}>
         <Lamp on={active} />
         <span className="truncate text-[14px] leading-5 font-medium text-ink">{name}</span>
       </span>
@@ -114,7 +114,7 @@ export function Tile({
           </button>
         )}
         {!compact && !tiny && (
-          <div className="flex items-center gap-1.5 px-3 pb-3 text-[12px] leading-4 text-ink-3 tabular-nums">
+          <div className="flex items-center gap-1.5 px-3 pb-1.5 text-[12px] leading-4 text-ink-3 tabular-nums">
             {meta}
             {/* Any number means someone else has it; at 0 the tile hides the mark. */}
             {addedCount !== undefined && addedCount > 0 && <AddedBadge count={addedCount} />}
@@ -145,7 +145,7 @@ export function Tile({
 
 /**
  * The mosaic: tiles as wide as fits, never narrower than a thumb can hit. `tiny` packs
- * small square tiles (three to a row from a 340px-wide phone); `list` holds rows in one card
+ * narrow tiles (three to a row from a 340px-wide phone); `list` holds rows in one card
  * instead, like the Library's.
  */
 export function TileGrid({

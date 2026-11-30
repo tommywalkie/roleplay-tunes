@@ -15,7 +15,8 @@ describe('test isolation', () => {
   });
 
   it('ignores the settings a development shell or apps/server/.env would bring', () => {
-    expect(config.contactFormOrigin).toBeNull();
+    expect(config.contactFormMode).toBe('off');
+    expect(config.smtp).toBeNull();
     expect(config.webDist).toBeUndefined();
     expect(config.trustProxy).toBe(false);
     expect(config.publicUrl).toBe('http://localhost:3000');

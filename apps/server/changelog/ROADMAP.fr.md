@@ -6,7 +6,5 @@
 - {feature} Contrôle à distance : pilotez l’application depuis ailleurs, pour un stream dans OBS ou une installation à la maison
 - {quality-of-life} Gérer les images que vous avez importées, depuis vos paramètres
 - {feature} Plus de fonctionnalités sociales, ajout d'amis
-- {feature} Photo de profil
-- {administration} Les messages du formulaire de contact transmis par e-mail, via les réglages de messagerie du serveur
 
 Roleplay Tunes est activement développé. Vos idées et vos retours sont les bienvenus.

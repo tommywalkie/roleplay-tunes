@@ -26,6 +26,7 @@ import { illustrationValues, toIllustration } from '../illustrations.js';
 import { effectiveLimits, storageUsed } from '../settings.js';
 import {
   addedSoundIds,
+  ownerAvatars,
   ownerNames,
   prune,
   releaseImages,
@@ -62,6 +63,7 @@ export const soundResponse = {
     access: { type: 'string', enum: ['owner', 'added', 'available'] },
     addedCount: { type: 'integer', description: 'How many users have it in their library' },
     ownerName: { type: 'string' },
+    ownerAvatarUrl: { type: 'string', nullable: true, description: "The owner's profile picture" },
     audioUrl: { type: 'string' },
     mimeType: { type: 'string' },
     sizeBytes: { type: 'integer' },
@@ -95,6 +97,7 @@ const idParams = {
 export interface SoundView {
   access: Access;
   ownerName: string;
+  ownerAvatarUrl: string | null;
   sceneIds: string[];
   /** The viewer's own volume, for a sound they did not upload. */
   volume?: number;
@@ -122,6 +125,7 @@ export function toSound(row: CountedSound, view: SoundView): Sound {
     access: view.access,
     addedCount: row.addedCount,
     ownerName: view.ownerName,
+    ownerAvatarUrl: view.ownerAvatarUrl,
     audioUrl: `/api/sounds/${row.id}/audio`,
     mimeType: row.mimeType,
     sizeBytes: row.sizeBytes,
@@ -150,6 +154,7 @@ function soundFor(userId: string, row: CountedSound, access: Access): Sound {
   return toSound(row, {
     access,
     ownerName: ownerNames([row.ownerId]).get(row.ownerId) ?? '',
+    ownerAvatarUrl: ownerAvatars([row.ownerId]).get(row.ownerId) ?? null,
     sceneIds: sceneIdsBySound(userId).get(row.id) ?? [],
     volume: access === 'owner' ? undefined : soundVolumesOf(userId).get(row.id),
     loop: access === 'owner' ? undefined : soundLoopsOf(userId).get(row.id),
@@ -228,6 +233,7 @@ export function soundsRoutes(app: FastifyInstance) {
       .all();
     const sceneIds = sceneIdsBySound(user.id);
     const names = ownerNames(rows.map((r) => r.ownerId));
+    const avatars = ownerAvatars(rows.map((r) => r.ownerId));
     const volumes = soundVolumesOf(user.id);
     const loops = soundLoopsOf(user.id);
     const tags = tagsOfMany('sound', user.id, new Map(rows.map((r) => [r.id, r.ownerId])));
@@ -236,6 +242,7 @@ export function soundsRoutes(app: FastifyInstance) {
       return toSound(row, {
         access,
         ownerName: names.get(row.ownerId) ?? '',
+        ownerAvatarUrl: avatars.get(row.ownerId) ?? null,
         sceneIds: sceneIds.get(row.id) ?? [],
         volume: access === 'owner' ? undefined : volumes.get(row.id),
         loop: access === 'owner' ? undefined : loops.get(row.id),

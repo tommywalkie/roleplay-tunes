@@ -10,11 +10,11 @@ import {
 import { requireUser, type UserRow } from '../auth.js';
 import { changelogUnseen, markChangelogSeen } from '../changelog.js';
 import { db } from '../db/index.js';
-import { users } from '../db/schema.js';
+import { images, users } from '../db/schema.js';
 import { invalid, parse } from '../errors.js';
 import { effectiveLimits, signupsOpen, usageOf } from '../settings.js';
-import { detachImagesOf, prune } from '../sharing.js';
-import { removeUserFiles } from '../storage.js';
+import { avatarUrl, detachImagesOf, prune, releaseImages } from '../sharing.js';
+import { removeUserFiles, storeImage } from '../storage.js';
 
 export function toMe(user: UserRow): Me {
   return {
@@ -26,6 +26,7 @@ export function toMe(user: UserRow): Me {
     usage: usageOf(user.id),
     termsAcceptedAt: user.termsAcceptedAt?.toISOString() ?? null,
     changelogUnseen: changelogUnseen(user.changelogSeenVersion ?? null),
+    avatarUrl: avatarUrl(user.avatarKey),
   };
 }
 
@@ -43,6 +44,7 @@ const meResponse = {
     // acceptance as missing forever. The same goes for the changelog.
     termsAcceptedAt: { type: 'string', format: 'date-time', nullable: true },
     changelogUnseen: { type: 'boolean' },
+    avatarUrl: { type: 'string', nullable: true, description: 'The profile picture, or null' },
   },
 } as const;
 
@@ -158,5 +160,71 @@ export function accountRoutes(app: FastifyInstance) {
     }
     await deleteUser(user.id);
     return reply.code(204).send();
+  });
+
+  app.put('/api/me/avatar', {
+    schema: {
+      tags: ['account'],
+      summary: 'Upload my profile picture',
+      description:
+        'Sets the profile picture shown on the Profile page and beside everything the user ' +
+        'shares. Multipart form with the image in the "file" field (JPEG, PNG or WebP), ' +
+        're-encoded like item images. Replaces any previous picture.',
+      consumes: ['multipart/form-data'],
+      body: {
+        type: 'object',
+        required: ['file'],
+        properties: {
+          file: { type: 'string', format: 'binary', description: 'Image file (JPEG, PNG, WebP)' },
+        },
+      },
+      response: { 200: meResponse },
+    },
+  }, async (request) => {
+    const user = await requireUser(request);
+    const limit = effectiveLimits(user).imageFileBytes;
+    if (!request.isMultipart()) throw invalid('Expected multipart/form-data with a "file" part');
+    const part = await request.file({ limits: { fileSize: limit, files: 1 } });
+    if (!part) throw invalid('Expected multipart/form-data with a "file" part');
+
+    const image = await storeImage(part.file, limit, user.id);
+    let row: UserRow;
+    try {
+      row = db.transaction(() => {
+        db.insert(images)
+          .values({ key: image.key, ownerId: user.id, bytes: image.bytes, createdAt: new Date() })
+          .run();
+        return db
+          .update(users)
+          .set({ avatarKey: image.key, updatedAt: new Date() })
+          .where(eq(users.id, user.id))
+          .returning()
+          .get();
+      });
+    } catch (error) {
+      await image.cleanup();
+      throw error;
+    }
+    await releaseImages([user.avatarKey]);
+    return toMe(row);
+  });
+
+  app.delete('/api/me/avatar', {
+    schema: {
+      tags: ['account'],
+      summary: 'Remove my profile picture',
+      description: 'Goes back to the initials. The file is deleted unless an item still shows it.',
+      response: { 200: meResponse },
+    },
+  }, async (request) => {
+    const user = await requireUser(request);
+    const row = db
+      .update(users)
+      .set({ avatarKey: null, updatedAt: new Date() })
+      .where(eq(users.id, user.id))
+      .returning()
+      .get();
+    await releaseImages([user.avatarKey]);
+    return toMe(row);
   });
 }

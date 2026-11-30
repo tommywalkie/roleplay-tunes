@@ -5,7 +5,7 @@
  * registry and imports the dialog and the provider it needs from that fresh graph, so they
  * share one copy of the i18n context.
  */
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,12 +19,9 @@ interface Call {
 }
 
 /** Loads the dialog with the server's answer stubbed, as the script in `index.html` sets it. */
-async function load(
-  mode: 'off' | 'local' | 'provider',
-  settings: { provider?: string; endpoint?: string } = {},
-): Promise<{ contact: ContactModule; i18n: I18nModule }> {
+async function load(mode: 'off' | 'on'): Promise<{ contact: ContactModule; i18n: I18nModule }> {
   vi.resetModules();
-  vi.stubGlobal('__CONTACT_FORM__', { mode, ...settings });
+  vi.stubGlobal('__CONTACT_FORM__', { mode });
   const contact = await import('./ContactDialog');
   const i18n = await import('../i18n');
   return { contact, i18n };
@@ -43,8 +40,8 @@ function renderDialog(
   return userEvent.setup();
 }
 
-/** Answers every URL with 204 and records the call. */
-function stubLocalFetch() {
+/** Answers every URL with the given response (204 by default) and records the call. */
+function stubFetch(respond: () => Response = () => new Response(null, { status: 204 })) {
   const calls: Call[] = [];
   vi.stubGlobal(
     'fetch',
@@ -54,7 +51,7 @@ function stubLocalFetch() {
         method: init?.method ?? 'GET',
         body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
       });
-      return new Response(null, { status: 204 });
+      return respond();
     }),
   );
   return calls;
@@ -65,25 +62,23 @@ afterEach(() => {
 });
 
 describe('ContactDialog with the form off', () => {
-  it('reports the mode as off and does not enable the form', async () => {
+  it('does not enable the form when the server says off', async () => {
     const { contact } = await load('off');
-    expect(contact.CONTACT_FORM_MODE).toBe('off');
     expect(contact.CONTACT_FORM_ENABLED).toBe(false);
   });
 
   it('is off when the server injected nothing at all', async () => {
     vi.resetModules();
     const contact = await import('./ContactDialog');
-    expect(contact.CONTACT_FORM_MODE).toBe('off');
     expect(contact.CONTACT_FORM_ENABLED).toBe(false);
   });
 });
 
-describe('ContactDialog in local mode', () => {
+describe('ContactDialog with the form on', () => {
   it('fills in a signed-in user and posts the message, then says it was sent', async () => {
-    const { contact, i18n } = await load('local');
+    const { contact, i18n } = await load('on');
     expect(contact.CONTACT_FORM_ENABLED).toBe(true);
-    const calls = stubLocalFetch();
+    const calls = stubFetch();
     const user = renderDialog(contact.ContactDialog, i18n.I18nProvider, {
       name: 'Ada Lovelace',
       email: 'ada@example.com',
@@ -108,8 +103,8 @@ describe('ContactDialog in local mode', () => {
   });
 
   it('refuses to post an incomplete form and explains why', async () => {
-    const { contact, i18n } = await load('local');
-    const calls = stubLocalFetch();
+    const { contact, i18n } = await load('on');
+    const calls = stubFetch();
     const user = renderDialog(contact.ContactDialog, i18n.I18nProvider);
 
     await user.type(screen.getByLabelText('Message'), 'A message, but no name or email');
@@ -119,43 +114,29 @@ describe('ContactDialog in local mode', () => {
     expect(screen.getByText('Enter a valid email address')).toBeInTheDocument();
     expect(calls).toHaveLength(0);
   });
-});
 
-describe('ContactDialog in provider mode', () => {
-  it('renders a native form posting to the endpoint with the provider fields', async () => {
-    const { contact, i18n } = await load('provider', {
-      provider: 'dsforms',
-      endpoint: 'https://forms.example/submit',
-    });
-    expect(contact.CONTACT_FORM_MODE).toBe('provider');
-    expect(contact.CONTACT_FORM_ENABLED).toBe(true);
-    renderDialog(contact.ContactDialog, i18n.I18nProvider);
-
-    const form = screen.getByRole('dialog', { name: 'Contact' });
-    expect(form).toHaveAttribute('method', 'POST');
-    expect(form).toHaveAttribute('action', 'https://forms.example/submit');
-
-    const honeypot = form.querySelector('input[name="_honeypot"]');
-    expect(honeypot).not.toBeNull();
-    expect(honeypot).toHaveAttribute('type', 'text');
-
-    const redirect = form.querySelector<HTMLInputElement>('input[name="_redirect"]');
-    expect(redirect).not.toBeNull();
-    expect(redirect!.value).toContain('contact=sent');
-    expect(within(form).getByRole('button', { name: 'Send' })).toBeInTheDocument();
-  });
-
-  it('uses the field names of another provider', async () => {
-    const { contact, i18n } = await load('provider', {
-      provider: 'web3forms',
-      endpoint: 'https://api.web3forms.com/submit',
-    });
-    renderDialog(contact.ContactDialog, i18n.I18nProvider);
-
-    const form = screen.getByRole('dialog', { name: 'Contact' });
-    expect(form.querySelector('input[name="botcheck"]')).not.toBeNull();
-    expect(form.querySelector<HTMLInputElement>('input[name="redirect"]')!.value).toContain(
-      'contact=sent',
+  it('says the message could not be sent when the mail server failed, and keeps the form', async () => {
+    const { contact, i18n } = await load('on');
+    const calls = stubFetch(
+      () =>
+        new Response(
+          JSON.stringify({ error: { code: 'mail_failed', message: 'The message could not be sent' } }),
+          { status: 502, headers: { 'content-type': 'application/json' } },
+        ),
     );
+    const user = renderDialog(contact.ContactDialog, i18n.I18nProvider, {
+      name: 'Ada Lovelace',
+      email: 'ada@example.com',
+    });
+
+    await user.type(screen.getByLabelText('Message'), 'The tavern loop is perfect.');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The message could not be sent, try again later',
+    );
+    expect(calls).toHaveLength(1);
+    expect(screen.queryByText('Message sent')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Message')).toHaveValue('The tavern loop is perfect.');
   });
 });

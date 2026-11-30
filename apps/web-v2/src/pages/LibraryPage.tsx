@@ -284,6 +284,7 @@ function SoundRow({
       fallback={FALLBACK_ICONS.sound}
       what={<SoundSummary sound={sound} />}
       owner={sound.ownerName}
+      ownerAvatarUrl={sound.ownerAvatarUrl}
       description={sound.description}
       details={<SoundDetails sound={sound} />}
       license={sound.license}
@@ -323,6 +324,7 @@ function MixRow({
       fallback={FALLBACK_ICONS.mix}
       what={<MixSummary mix={mix} byId={byId} />}
       owner={mix.ownerName}
+      ownerAvatarUrl={mix.ownerAvatarUrl}
       description={mix.description}
       addedCount={mix.addedCount}
       playing={player.isMixPlaying(mix.id)}

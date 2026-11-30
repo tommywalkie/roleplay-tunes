@@ -34,13 +34,14 @@ A new version needs both language files and the same version in the root, web an
 
 ## Contact form
 
-The server owns the contact setting (`off`, a local store, or a hosted form service) and hands
-the app the mode, provider and endpoint at runtime, so a restart applies a change with no
-rebuild.
+The server owns the contact setting (`off`, `local` or `smtp`) and tells the app at runtime only
+whether there is a form, so a restart applies a change with no rebuild. Either way the dialog
+posts to one rate-limited, honeypot-checked route; a filled honeypot is accepted and dropped.
 
-- **Local**: a rate-limited, honeypot-checked route stores the message, and the Admin page lists
-  them.
-- **Hosted**: the browser posts the dialog as a real form to the service — never through `fetch`
-  (most form services answer no CORS). The endpoint's origin must be allowed by the server.
+- **Local**: the route stores the message, and the Admin page lists them.
+- **SMTP**: the route emails the message to the configured recipient through the configured mail
+  server and keeps nothing. The email replies to the person who wrote. When the mail server
+  refuses or cannot be reached, the route says so and the dialog shows it, so nobody believes a
+  lost message was sent. With an account set, the password only ever travels over TLS.
 
 The app side of all of this is in `docs/apps/web-v2/server-content.md`.

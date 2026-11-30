@@ -43,6 +43,9 @@ resolve the owner's values (with the sound's length) for the editors.
 
 - The images a user may put on their items are theirs and those of items they can use; an image
   is visible to whoever uploaded it, whoever has an item showing it, or when a public item shows
-  it.
-- An image no item shows anymore is deleted, row and file; before an account is deleted, other
-  accounts' items that show its images are cleared so nothing points at a deleted file.
+  it. A **profile picture** is visible to every signed-in user, since it shows beside what its
+  owner shares. Only the server sets one, from an upload of that user's: it is kept apart from
+  the auth library's own image field, which clients can write.
+- An image no item and no profile shows anymore is deleted, row and file; before an account is
+  deleted, other accounts' items that show its images are cleared so nothing points at a deleted
+  file.

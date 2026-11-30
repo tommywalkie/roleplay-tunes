@@ -55,9 +55,7 @@ export async function buildApp(): Promise<FastifyInstance> {
         objectSrc: ["'none'"],
         frameAncestors: ["'none'"],
         baseUri: ["'self'"],
-        // A provider contact form posts straight to the form service; its origin must be
-        // allowed here or the browser refuses to submit.
-        formAction: ["'self'", ...(config.contactFormOrigin ? [config.contactFormOrigin] : [])],
+        formAction: ["'self'"],
         // Only meaningful over HTTPS; the reverse proxy terminates TLS.
         upgradeInsecureRequests: null,
       },

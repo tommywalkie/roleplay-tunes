@@ -181,6 +181,28 @@ export function useUpdateMe() {
   });
 }
 
+/**
+ * Sets the user's profile picture from a file, or removes it with `null`. It shows beside
+ * everything they share, so those lists are fetched again with it.
+ */
+export function useSetAvatar() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File | null) => {
+      if (!file) return api<Me>('/api/me/avatar', { method: 'DELETE' });
+      const form = new FormData();
+      form.append('file', file);
+      return api<Me>('/api/me/avatar', { method: 'PUT', form });
+    },
+    onSuccess: (me) => {
+      qc.setQueryData(keys.me, me);
+      for (const key of [keys.sounds, keys.mixes, keys.library, keys.images]) {
+        void qc.invalidateQueries({ queryKey: key });
+      }
+    },
+  });
+}
+
 export function useSignOut() {
   const qc = useQueryClient();
   return useMutation({

@@ -17,7 +17,7 @@ import { Button, cx, EmptyState, Icon, IconButton } from './ui';
 
 /**
  * How a list page shows its items: tiles with their details, tiles with only their picture and
- * name, small square tiles with no menu, or rows like the Library's.
+ * name, narrow tiles with no menu, or rows like the Library's.
  */
 export const LAYOUTS = ['classic', 'compact', 'tiny', 'list'] as const;
 export type Layout = (typeof LAYOUTS)[number];

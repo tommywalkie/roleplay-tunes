@@ -1,6 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router';
 import { useMe } from './api/hooks';
-import { ContactSentNotice } from './components/ContactDialog';
 import { Button, ErrorNote, Spinner } from './components/ui';
 import { useI18n } from './i18n';
 import { AppShell } from './layout/AppShell';
@@ -41,22 +40,18 @@ export function App() {
   }
   if (!me.data) {
     return (
-      <>
-        <Routes>
-          <Route path="/reset-password" element={<ResetPasswordPage />} />
-          <Route path="*" element={<LoginPage />} />
-        </Routes>
-        <ContactSentNotice />
-      </>
+      <Routes>
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="*" element={<LoginPage />} />
+      </Routes>
     );
   }
 
   const user = me.data;
   return (
-    <>
-      <Routes>
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route element={<AppShell me={user} />}>
+    <Routes>
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route element={<AppShell me={user} />}>
           {user.role === 'admin' && <Route path="/admin" element={<AdminPage me={user} />} />}
           <Route path="/scenes" element={<ScenesPage me={user} />} />
           <Route path="/scenes/:id" element={<ScenePage me={user} />} />
@@ -68,8 +63,6 @@ export function App() {
           <Route path="/settings" element={<SettingsPage me={user} />} />
           <Route path="*" element={<Navigate to="/scenes" replace />} />
         </Route>
-      </Routes>
-      <ContactSentNotice />
-    </>
+    </Routes>
   );
 }

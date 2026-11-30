@@ -15,9 +15,13 @@ to the end (see [`server-content.md`](server-content.md)).
 Storage used against the limit, the per-file limits, the language, and the account. The user
 changes their pseudonym here; the name field reads as a pseudonym everywhere.
 
+**Profile picture.** Also in the account settings: choose an image (uploaded at once, cropped
+square like item images, counted in storage) or remove it. It shows on Profile and beside
+everything the user shares, to every signed-in user; without one, the initials show instead.
+
 ## Profile
 
-Initials, name, email, links to Settings and Admin, and sign out. On phones the main areas get a
+Profile picture (or initials), name, email, links to Settings and Admin, and sign out. On phones the main areas get a
 tab each; the desktop rail also lists Settings and Admin. Profile also offers the release notes
 again, the Credits dialog, and the "install the app" instructions.
 

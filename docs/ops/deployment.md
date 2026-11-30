@@ -41,9 +41,9 @@ the app itself.
 
 ## Contact form
 
-The mode (`off`, a local store, or a hosted form service) is read at start and handed to the app
-at runtime, so a restart applies a change with no rebuild. See
-[`../apps/server/content.md`](../apps/server/content.md).
+The mode (`off`, `local` for the Admin page's messages, or `smtp` to email them through your own
+mail server) is read at start, so a restart applies a change with no rebuild. The settings are in
+`.env.example`; see [`../apps/server/content.md`](../apps/server/content.md).
 
 ## Licensing
 
