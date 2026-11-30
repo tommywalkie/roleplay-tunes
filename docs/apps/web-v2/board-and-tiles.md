@@ -9,6 +9,21 @@ behavior the app promises.
   each behind its own icon.
 - On phones a tile shows a picture band; an image shows whole over a blurred copy of itself.
 
+## Displays
+
+The Sounds and Mixes pages each offer four displays (see
+[`pages-and-lists.md`](pages-and-lists.md)):
+
+- **Classic**: the tile as described above.
+- **Compact**: the tile's picture and name only, without the line of details under it.
+- **Tiny**: small square tiles — a square picture and the name on one line, cut if long, so
+  every tile is the same height — packed
+  closer, so a phone fits three to a row where classic fits two. No three-dot button: a tap
+  plays, and the menu and editor are reached from another display.
+- **List**: one row per item, like the Library's — picture, name, what it is, license, owner,
+  how many users added it, description — with a play button and the item's own three-dot
+  button (a sound's menu, a mix's editor) where the Library has its add button.
+
 ## Sound tile menu
 
 Plays the sound with its own mode, once, as a loop, or with random pauses (offered as a few

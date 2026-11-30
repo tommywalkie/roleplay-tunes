@@ -26,6 +26,10 @@ The app opens the release-notes dialog when there are unseen notes, once the rul
 and answered. Closing it in any way records that the notes were seen. New accounts see it too,
 after the rules; Profile offers it again.
 
+When the server has a roadmap, the dialog has two tabs: the releases, open first, and the
+roadmap. The roadmap changes nothing for the user: it is never "unseen". Kind badges in both get
+one muted colour per kind, never the lamp.
+
 ## Contact form
 
 Shown only when the server is configured for one. The server decides the mode at runtime and

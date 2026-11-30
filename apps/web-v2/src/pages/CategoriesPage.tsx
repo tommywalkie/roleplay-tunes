@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { useCategories } from '../api/hooks';
 import { CategoryChip, CategoryDialog } from '../components/Categories';
 import { Page, QueryGate } from '../components/Page';
-import { Button, EmptyState, Icon } from '../components/ui';
+import { Popover } from '../components/Popover';
+import { EmptyState, Icon, IconButton } from '../components/ui';
 import { useI18n } from '../i18n';
 
 /**
@@ -26,9 +27,17 @@ export function CategoriesPage() {
       description={t('categories.page.description')}
       backTo="/profile"
       action={
-        <Button variant="primary" icon={Plus} onClick={() => setEditing({ category: null })}>
-          {t('categories.new')}
-        </Button>
+        // The icon alone: beside the back arrow and the title, a phone has no room for the
+        // words. They stay the button's name and its note.
+        <Popover wrap label={t('categories.new')} note={t('categories.new')}>
+          <IconButton
+            icon={Plus}
+            variant="primary"
+            label={t('categories.new')}
+            title={undefined}
+            onClick={() => setEditing({ category: null })}
+          />
+        </Popover>
       }
     >
       <QueryGate

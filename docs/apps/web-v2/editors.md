@@ -17,6 +17,9 @@ This doc is a spec: the rules below are the behavior the app promises.
 
 ## Mix editor
 
+The Mixes page has one **New** button; its menu (a drop-down on wider screens, a panel on
+phones, like a tile's menu) starts either a mix or a playlist.
+
 Picks sounds and sets, per sound, its volume and play mode, plus the mix's scenes. A
 "random gaps" item shows its shortest and longest wait. It also picks the **playlists** the mix
 holds, each one more layer at its own volume (a public mix holds public playlists only — see

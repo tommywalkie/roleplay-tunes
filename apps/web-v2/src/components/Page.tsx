@@ -1,5 +1,5 @@
 import { ArrowLeft, ChevronLeft, ChevronRight, LibraryBig, SearchX } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useI18n } from '../i18n';
 import { SortControl, type Sort } from './Sort';
@@ -19,6 +19,7 @@ export function Page({
   filters,
   bar,
   sort,
+  tools,
   longTitle = false,
   children,
 }: {
@@ -36,6 +37,8 @@ export function Page({
   bar?: ReactNode;
   /** How the list is ordered, shown as a button beside the search field. */
   sort?: { value: Sort; onChange: (sort: Sort) => void };
+  /** More buttons after the sort control, beside the search field (display and filters). */
+  tools?: ReactNode;
   /**
    * A title expected to run long (a scene's name): it wraps onto a second line and is then
    * cut. Two lines are set to fill exactly the header's own height (`min-h-11`), so a title
@@ -90,6 +93,7 @@ export function Page({
                 className="min-w-0 flex-1 md:max-w-[360px]"
               />
               {sort && <SortControl value={sort.value} onChange={sort.onChange} />}
+              {tools}
             </div>
             {filters}
           </div>
@@ -133,37 +137,45 @@ export function QueryGate({
 /** How many items one page of a list shows. */
 export const PAGE_SIZE = 20;
 
-/**
- * The items one page of a grid holds: the target, rounded up to whole rows of `columns`, so
- * only the last page ever ends mid-row. A wider window lays out more columns, and with them
- * a slightly fuller page.
- */
-export function gridPageSize(columns: number): number {
-  if (columns < 1) return PAGE_SIZE;
-  return columns * Math.ceil(PAGE_SIZE / columns);
-}
+/** Room kept between the last row of tiles and the pinned pager. */
+const FIT_MARGIN = 12;
 
 /**
- * How many columns a grid is showing. CSS lays its tracks out (`auto-fill`), so the count is
- * read back from the grid itself and kept up to date as its width changes. Zero until the
- * grid has been measured, which `gridPageSize` reads as "use the plain target".
+ * How many tiles one page of a grid holds: as many whole rows as fit on screen, from the top
+ * of the grid down to the pinned pager (or the foot of the scrolling area), never fewer than
+ * one row. CSS lays the columns out (`auto-fill`), so they are read back from the grid, and a
+ * row is as tall as its first tile. Measured again whenever the window, the grid or the tiles
+ * change size. `PAGE_SIZE` until there is a grid with a tile to measure.
+ *
+ * Pass the grid element itself (a callback ref), so the measuring starts when it appears.
  */
-export function useGridColumns(grid: RefObject<HTMLElement | null>): number {
-  const [columns, setColumns] = useState(0);
+export function useFittedPageSize(grid: HTMLElement | null): number {
+  const [size, setSize] = useState(PAGE_SIZE);
   useEffect(() => {
-    const element = grid.current;
-    if (!element || typeof ResizeObserver === 'undefined') return;
-    const read = () => {
-      const tracks = getComputedStyle(element).gridTemplateColumns;
-      if (!tracks || tracks === 'none') return;
-      setColumns(tracks.split(' ').filter(Boolean).length);
+    const main = grid?.closest('main');
+    if (!grid || !main || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const tracks = getComputedStyle(grid).gridTemplateColumns;
+      const tile = grid.firstElementChild as HTMLElement | null;
+      if (!tracks || tracks === 'none' || !tile || tile.offsetHeight === 0) return;
+      const columns = tracks.split(' ').filter(Boolean).length;
+      const gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
+      const box = main.getBoundingClientRect();
+      const pager = document.querySelector<HTMLElement>('[data-pager]');
+      const bottom = pager ? Math.min(box.bottom, pager.getBoundingClientRect().top) : box.bottom;
+      // Where the grid starts with the page scrolled to its top.
+      const top = grid.getBoundingClientRect().top + main.scrollTop;
+      const room = bottom - top - FIT_MARGIN;
+      const rows = Math.max(1, Math.floor((room + gap) / (tile.offsetHeight + gap)));
+      setSize(columns * rows);
     };
-    read();
-    const observer = new ResizeObserver(read);
-    observer.observe(element);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(main);
+    observer.observe(grid);
     return () => observer.disconnect();
   }, [grid]);
-  return columns;
+  return size;
 }
 
 /**
@@ -334,14 +346,17 @@ export function Pagination({
   return (
     <nav
       aria-label={t('pages.label')}
+      // The foot a page of tiles fills down to (`useFittedPageSize`).
+      data-pager={pinned ? '' : undefined}
       className={cx(
         'flex items-center gap-1',
         // The docked player stands 122px above the safe area — its own 65px bar over the
         // 57px tab bar — so the row keeps that clearance and holds its place when the player
         // opens over it. `-mb-10` swallows the page's own bottom padding, so the row's
-        // resting place is the foot of the page and it never drifts up at the end.
+        // resting place is the foot of the page and it never drifts up at the end. Below
+        // `lg` the bar is kept low (40px, with 36px-tall buttons), leaving tiles the room.
         pinned &&
-          'fixed inset-x-0 bottom-[calc(120px+var(--safe-bottom))] z-20 justify-center bg-page py-1.5 lg:bottom-0 lg:py-3',
+          'fixed inset-x-0 bottom-[calc(120px+var(--safe-bottom))] z-20 justify-center bg-page py-0.5 lg:bottom-0 lg:py-3',
         className,
       )}
     >
@@ -350,7 +365,7 @@ export function Pagination({
         label={t('pages.previous')}
         disabled={page === 0}
         onClick={() => onChange(page - 1)}
-        className="disabled:opacity-40"
+        className={cx('disabled:opacity-40', pinned && 'max-lg:h-9')}
       />
       <span className="min-w-[88px] text-center text-[13px] leading-5 text-ink-2 tabular-nums">
         {t('pages.current', { page: page + 1, count: pageCount })}
@@ -360,7 +375,7 @@ export function Pagination({
         label={t('pages.next')}
         disabled={page >= pageCount - 1}
         onClick={() => onChange(page + 1)}
-        className="disabled:opacity-40"
+        className={cx('disabled:opacity-40', pinned && 'max-lg:h-9')}
       />
     </nav>
   );

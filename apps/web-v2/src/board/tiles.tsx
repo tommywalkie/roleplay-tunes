@@ -1,7 +1,12 @@
 import type { Mix, Scene, Sound } from '@dnd/shared';
-import { Pencil, Play } from 'lucide-react';
-import { useState } from 'react';
+import { Ellipsis, Pencil, Play } from 'lucide-react';
+import { useCallback, useState } from 'react';
 import { defaultPlay, usePlayer } from '../audio/player';
+import { ItemRow, MixSummary, SoundSummary } from '../components/ItemRow';
+import type { Layout } from '../components/ListView';
+import { Menu } from '../components/Menu';
+import { SoundDetails } from '../components/SoundDetails';
+import { IconButton } from '../components/ui';
 import {
   FALLBACK_ICONS,
   KIND_ICONS,
@@ -17,11 +22,49 @@ import { Tile } from '../components/Tile';
 import { PausesDialog } from './PausesDialog';
 import { useI18n } from '../i18n';
 
+/** The three dots at the end of a row: the item's menu, or its editor. */
+function RowMenuButton({
+  name,
+  label,
+  menu,
+  onEdit,
+}: {
+  name: string;
+  label: string;
+  menu?: MenuItem[];
+  onEdit: () => void;
+}) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const close = useCallback(() => setAnchor(null), []);
+  return (
+    <>
+      <IconButton
+        icon={Ellipsis}
+        label={label}
+        variant="secondary"
+        aria-haspopup={menu ? 'menu' : undefined}
+        aria-expanded={menu ? anchor !== null : undefined}
+        onClick={(e) => (menu ? setAnchor(e.currentTarget) : onEdit())}
+      />
+      {menu && anchor && <Menu title={name} items={menu} anchor={anchor} onClose={close} />}
+    </>
+  );
+}
+
 /**
  * A sound on the board: tap to play (or to stop a loop that plays). Its corner menu plays
- * it another way than its own mode, or opens the editor.
+ * it another way than its own mode, or opens the editor. Shown as a tile, a compact tile
+ * (picture and name), or a row.
  */
-export function SoundTile({ sound, onEdit }: { sound: Sound; onEdit: () => void }) {
+export function SoundTile({
+  sound,
+  onEdit,
+  layout = 'classic',
+}: {
+  sound: Sound;
+  onEdit: () => void;
+  layout?: Layout;
+}) {
   const { t, duration } = useI18n();
   const player = usePlayer();
   const [askPauses, setAskPauses] = useState(false);
@@ -53,13 +96,45 @@ export function SoundTile({ sound, onEdit }: { sound: Sound; onEdit: () => void 
     },
     { label: t('common.edit'), icon: Pencil, onSelect: onEdit },
   ];
+  const pauses = askPauses && <PausesDialog sound={sound} onClose={() => setAskPauses(false)} />;
+
+  if (layout === 'list') {
+    return (
+      <>
+        {pauses}
+        <ItemRow
+          name={sound.name}
+          illustration={sound.illustration}
+          fallback={FALLBACK_ICONS.sound}
+          what={<SoundSummary sound={sound} />}
+          owner={sound.ownerName}
+          description={sound.description}
+          details={<SoundDetails sound={sound} />}
+          license={sound.license}
+          addedCount={sound.addedCount}
+          playing={player.isSoundPlaying(sound.id)}
+          onPlay={() => player.toggleSound(sound)}
+          action={
+            <RowMenuButton
+              name={sound.name}
+              label={t('play.menu', { name: sound.name })}
+              menu={menu}
+              onEdit={onEdit}
+            />
+          }
+        />
+      </>
+    );
+  }
 
   return (
     <>
       {/* A portal: it renders in the body, so the grid keeps only list items. */}
-      {askPauses && <PausesDialog sound={sound} onClose={() => setAskPauses(false)} />}
+      {pauses}
       <Tile
         menu={menu}
+        compact={layout === 'compact'}
+        tiny={layout === 'tiny'}
         name={sound.name}
         illustration={sound.illustration}
         fallback={FALLBACK_ICONS.sound}
@@ -96,13 +171,48 @@ export function SoundTile({ sound, onEdit }: { sound: Sound; onEdit: () => void 
  * A mix on the board: tap to start it in place of what plays, tap again to stop it. A
  * playlist plays on top of what plays instead, one sound after another.
  */
-export function MixTile({ mix, onEdit }: { mix: Mix; onEdit: () => void }) {
+export function MixTile({
+  mix,
+  onEdit,
+  layout = 'classic',
+  soundsById,
+}: {
+  mix: Mix;
+  onEdit: () => void;
+  layout?: Layout;
+  /** The reader's sounds, for the pictures a row shows of the sounds inside. */
+  soundsById?: Map<string, Sound>;
+}) {
   const { t, tn } = useI18n();
   const player = usePlayer();
   const MixIcon = KIND_ICONS[mix.kind];
   const SoundIcon = FALLBACK_ICONS.sound;
+  if (layout === 'list') {
+    return (
+      <ItemRow
+        name={mix.name}
+        illustration={mix.illustration}
+        fallback={KIND_ICONS[mix.kind]}
+        what={<MixSummary mix={mix} byId={soundsById ?? new Map()} />}
+        owner={mix.ownerName}
+        description={mix.description}
+        addedCount={mix.addedCount}
+        playing={player.isMixPlaying(mix.id)}
+        onPlay={() => player.toggleMix(mix)}
+        action={
+          <RowMenuButton
+            name={mix.name}
+            label={t('common.editItem', { name: mix.name })}
+            onEdit={onEdit}
+          />
+        }
+      />
+    );
+  }
   return (
     <Tile
+      compact={layout === 'compact'}
+      tiny={layout === 'tiny'}
       name={mix.name}
       illustration={mix.illustration}
       fallback={KIND_ICONS[mix.kind]}

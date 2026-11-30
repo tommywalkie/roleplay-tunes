@@ -63,6 +63,15 @@ They are read by non-technical users, in plain language. Write them as natural s
 voice of the product, and treat the wording as final: use it as it is, never reword or paraphrase
 it.
 
+A list item may open with its **kind** in braces, which shows as a coloured badge named in the
+reader's language: `- {feature} Playlists…`. The kinds are `feature`, `quality-of-life`,
+`bug-fix`, `design`, `system`, `security`, `administration` and `misc`; any other word in braces
+stays as plain text.
+
+The **roadmap** is one more Markdown file per language in the same folder, `ROADMAP.<lang>.md`,
+written the same way (kinds included) with no front matter. It is static: it has no version, and
+editing it never shows the release notes again to anyone.
+
 ## Domains
 
 | Area | Doc |

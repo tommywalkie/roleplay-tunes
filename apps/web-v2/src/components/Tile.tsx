@@ -33,6 +33,10 @@ interface TileProps {
   editLabel?: string;
   /** When set, the corner button opens these actions instead of calling onEdit. */
   menu?: MenuItem[];
+  /** Picture and name only: no meta line. */
+  compact?: boolean;
+  /** A small square tile: picture and name only, and no corner button. */
+  tiny?: boolean;
 }
 
 const SURFACE =
@@ -56,18 +60,35 @@ export function Tile({
   onEdit,
   editLabel,
   menu,
+  compact = false,
+  tiny = false,
 }: TileProps) {
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const closeMenu = useCallback(() => setMenuAnchor(null), []);
   const hasImage = illustration.type === 'image';
-  const tap = (
+  const tap = tiny ? (
+    <>
+      {/* Square at every width: the picture is most of a tiny tile. */}
+      <span className="relative block aspect-square overflow-hidden bg-deep/40">
+        <Illustration value={illustration} fallback={fallback} lit={active} tile />
+        {hasImage && active && <span className="absolute inset-0 bg-lamp/10" aria-hidden />}
+      </span>
+      {/* One line, cut if long, so every tiny tile is the same height. */}
+      <span className="flex items-center gap-1.5 px-2 pt-1.5 pb-2">
+        <Lamp on={active} />
+        <span className="min-w-0 flex-1 truncate text-[12px] leading-4 font-medium text-ink">
+          {name}
+        </span>
+      </span>
+    </>
+  ) : (
     <>
       {/* A 70px band on phones, so more tiles fit; 4:3 from tablet width. */}
       <span className="relative block h-[70px] overflow-hidden bg-deep/40 md:h-auto md:aspect-[4/3]">
         <Illustration value={illustration} fallback={fallback} lit={active} tile />
         {hasImage && active && <span className="absolute inset-0 bg-lamp/10" aria-hidden />}
       </span>
-      <span className="flex items-center gap-2 px-3 pt-2.5 pb-0.5">
+      <span className={cx('flex items-center gap-2 px-3 pt-2.5', compact ? 'pb-3' : 'pb-0.5')}>
         <Lamp on={active} />
         <span className="truncate text-[14px] leading-5 font-medium text-ink">{name}</span>
       </span>
@@ -92,13 +113,15 @@ export function Tile({
             {tap}
           </button>
         )}
-        <div className="flex items-center gap-1.5 px-3 pb-3 text-[12px] leading-4 text-ink-3 tabular-nums">
-          {meta}
-          {/* Any number means someone else has it; at 0 the tile hides the mark. */}
-          {addedCount !== undefined && addedCount > 0 && <AddedBadge count={addedCount} />}
-        </div>
+        {!compact && !tiny && (
+          <div className="flex items-center gap-1.5 px-3 pb-3 text-[12px] leading-4 text-ink-3 tabular-nums">
+            {meta}
+            {/* Any number means someone else has it; at 0 the tile hides the mark. */}
+            {addedCount !== undefined && addedCount > 0 && <AddedBadge count={addedCount} />}
+          </div>
+        )}
       </div>
-      {(onEdit || menu) && (
+      {!tiny && (onEdit || menu) && (
         <button
           type="button"
           onClick={(e) => (menu ? setMenuAnchor(e.currentTarget) : onEdit?.())}
@@ -120,22 +143,34 @@ export function Tile({
   );
 }
 
-/** The mosaic: tiles as wide as fits, never narrower than a thumb can hit. */
+/**
+ * The mosaic: tiles as wide as fits, never narrower than a thumb can hit. `tiny` packs
+ * small square tiles (three to a row from a 340px-wide phone); `list` holds rows in one card
+ * instead, like the Library's.
+ */
 export function TileGrid({
   children,
   label,
   ref,
+  layout = 'classic',
 }: {
   children: ReactNode;
   label: string;
-  /** The grid itself, for whoever needs its column count (`useGridColumns`). */
+  /** The grid itself, for whoever sizes pages to it (`useFittedPageSize`). */
   ref?: Ref<HTMLUListElement>;
+  layout?: 'classic' | 'compact' | 'tiny' | 'list';
 }) {
   return (
     <ul
       ref={ref}
       aria-label={label}
-      className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-3 md:grid-cols-[repeat(auto-fill,minmax(164px,1fr))]"
+      className={
+        layout === 'list'
+          ? 'flex flex-col rounded-[16px] border border-line bg-card'
+          : layout === 'tiny'
+            ? 'grid grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-2 md:grid-cols-[repeat(auto-fill,minmax(112px,1fr))]'
+            : 'grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-3 md:grid-cols-[repeat(auto-fill,minmax(164px,1fr))]'
+      }
     >
       {children}
     </ul>

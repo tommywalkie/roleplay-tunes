@@ -323,8 +323,16 @@ export function useLibraryEntry(kind: 'sounds' | 'mixes') {
   return useMutation({
     mutationFn: ({ id, add }: { id: string; add: boolean }) =>
       api(`/api/library/${kind}/${id}`, { method: add ? 'PUT' : 'DELETE' }),
-    // One user's library moved by one: that is the whole change, so only the count is written.
-    onSuccess: (_data, { id, add }) => bumpAddedCount(qc, kind, id, add ? 1 : -1),
+    onSuccess: (_data, { id, add }) => {
+      // The count moves at once, in every list that already shows the item.
+      bumpAddedCount(qc, kind, id, add ? 1 : -1);
+      // The user's own lists change shape too: an added item (and a mix's sounds and
+      // playlists) appears on the Sounds and Mixes pages, a removed one leaves them and its
+      // scenes, and the Library's access marks follow. Fetched again in the background.
+      for (const key of [keys.sounds, keys.mixes, keys.scenes, keys.library]) {
+        void qc.invalidateQueries({ queryKey: key });
+      }
+    },
   });
 }
 

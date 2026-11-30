@@ -14,9 +14,26 @@ an item's name and the synonyms the user sees on it, on list pages, in the Libra
 A sort control sits beside the search field: by name either way, or by when the item was added.
 Sorting is applied before the list is paged, and changing it returns to the first page.
 
+## Display and filters
+
+On the Sounds and Mixes pages, a gear button beside the sort control opens the page's display
+and filters (a drop-down on wider screens, a panel on phones). Each page keeps its own choices,
+saved in the browser so they survive a reload.
+
+- **Display**: classic, compact, tiny or list (see [`board-and-tiles.md`](board-and-tiles.md)).
+- **Filters**, any number at once, everything shown by default:
+  - **Only mine** (sounds and mixes): hides what the user added from the Library.
+  - **Hide copyrighted sounds** (sounds): hides sounds whose license is Copyrighted.
+- A badge on the gear counts the filters at work; a reset button in the panel turns them all
+  back off. When the filters leave nothing, the page says so and offers the same reset.
+- Changing the display or a filter returns to the first page.
+
 ## Pagination
 
-Lists are paged. The pager sits at the foot of the list — held above the docked player on
+Lists are paged. On the Scenes, Mixes and Sounds pages, a page of tiles holds as many whole rows
+as fit on screen between the top of the grid and the pager, never fewer than one row, and is
+sized again when the window, the display or the tiles change size. Lists of rows (the list
+display, the Library, Admin) keep a fixed number per page. The pager sits at the foot of the list — held above the docked player on
 phones and tablets, and at the foot of the window on desktop — so it is reachable even when the
 list is short. Turning a page scrolls back to the top. A new search, filter or tab returns to
 the first page.
