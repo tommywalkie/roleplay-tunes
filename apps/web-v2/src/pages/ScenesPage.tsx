@@ -1,19 +1,18 @@
 import type { Me } from '@dnd/shared';
 import { Plus } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useMixes, useScenes, useSounds } from '../api/hooks';
 import { SceneTile } from '../board/tiles';
 import { FALLBACK_ICONS } from '../components/kinds';
 import { CategoryFilter, inCategories } from '../components/Categories';
 import {
-  gridPageSize,
   matches,
   NoMatch,
   Page,
   Pagination,
   QueryGate,
   searchText,
-  useGridColumns,
+  useFittedPageSize,
   usePages,
 } from '../components/Page';
 import { TileGrid } from '../components/Tile';
@@ -35,12 +34,11 @@ export function ScenesPage({ me }: { me: Me }) {
 
   const all = scenes.data ?? [];
   const found = all.filter((s) => matches(searchText(s), query) && inCategories(s, categoryIds));
-  const grid = useRef<HTMLUListElement>(null);
-  const columns = useGridColumns(grid);
+  const [grid, setGrid] = useState<HTMLUListElement | null>(null);
   const pages = usePages(
     sorted(found, sort),
     `${query}\n${categoryIds.join()}\n${sort}`,
-    gridPageSize(columns),
+    useFittedPageSize(grid),
   );
   const editing = all.find((s) => s.id === editingId);
 
@@ -70,7 +68,7 @@ export function ScenesPage({ me }: { me: Me }) {
           <NoMatch query={query.trim()} />
         ) : (
           <div className={cx('pb-16 lg:pb-0', pages.motion)}>
-            <TileGrid ref={grid} label={tn('count.scenes', found.length)}>
+            <TileGrid ref={setGrid} label={tn('count.scenes', found.length)}>
               {pages.shown.map((scene) => (
                 <SceneTile key={scene.id} scene={scene} onEdit={() => setEditingId(scene.id)} />
               ))}

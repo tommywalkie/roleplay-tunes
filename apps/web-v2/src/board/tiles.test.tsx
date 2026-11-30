@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlayerProvider } from '../audio/player';
+import type { Layout } from '../components/ListView';
 import { I18nProvider } from '../i18n';
 import { makeFakeEngine, makeMix, makeMixItem, makeSound } from '../test/fixtures';
 import { MixTile, SoundTile } from './tiles';
@@ -176,6 +177,131 @@ describe('Added badge on a sound tile', () => {
     show(makeSound({ id: 'birds', name: 'Birds', addedCount: 2 }));
     const badge = screen.getByRole('button', { name: 'Added by 2 game masters' });
     expect(badge).toHaveTextContent('2');
+  });
+});
+
+describe('SoundTile layouts', () => {
+  function show(sound: Sound, layout: Layout) {
+    const fake = makeFakeEngine();
+    const onEdit = vi.fn();
+    render(
+      <I18nProvider initial="en">
+        <PlayerProvider sounds={[sound]} engine={fake.engine}>
+          <ul>
+            <SoundTile sound={sound} layout={layout} onEdit={onEdit} />
+          </ul>
+        </PlayerProvider>
+      </I18nProvider>,
+    );
+    return { ...fake, onEdit, user: userEvent.setup() };
+  }
+
+  it('compact shows the name without the meta line', () => {
+    show(drip, 'compact');
+    expect(screen.getByText('Drip')).toBeInTheDocument();
+    expect(screen.queryByText('2:48')).not.toBeInTheDocument();
+  });
+
+  it('classic shows the meta line', () => {
+    show(drip, 'classic');
+    expect(screen.getByText('2:48')).toBeInTheDocument();
+  });
+
+  it('tiny shows the name, no meta line and no menu button, and a tap still plays', async () => {
+    const { user, spies } = show(drip, 'tiny');
+    expect(screen.getByText('Drip')).toBeInTheDocument();
+    expect(screen.queryByText('2:48')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Play options for Drip' })).not.toBeInTheDocument();
+    const tap = screen.getByRole('button', { name: /^Drip/ });
+    expect(tap).toHaveAttribute('aria-pressed', 'false');
+    await user.click(tap);
+    expect(spies.playMix).toHaveBeenCalledTimes(1);
+    expect(tap).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('list has a play button and a menu button opening the sound’s menu', async () => {
+    const { user, spies } = show(drip, 'list');
+    const row = within(screen.getByText('Drip').closest('li')!);
+    await user.click(row.getByRole('button', { name: 'Play Drip' }));
+    expect(spies.playMix).toHaveBeenCalledTimes(1);
+    expect(row.getByRole('button', { name: 'Stop Drip' })).toHaveAttribute('aria-pressed', 'true');
+
+    const menuButton = row.getByRole('button', { name: 'Play options for Drip' });
+    expect(menuButton).toHaveAttribute('aria-expanded', 'false');
+    await user.click(menuButton);
+    expect(menuButton).toHaveAttribute('aria-expanded', 'true');
+    const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
+    expect(items.map((i) => i.textContent)).toEqual([
+      'PlayIts own setting: Random gaps',
+      'Play once',
+      'Play as a loop',
+      'Play with random pauses',
+      'Edit',
+    ]);
+  });
+
+  it('list opens the editor from the menu’s Edit', async () => {
+    const { user, onEdit } = show(drip, 'list');
+    await user.click(screen.getByRole('button', { name: 'Play options for Drip' }));
+    await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Edit' }));
+    expect(onEdit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('MixTile list layout', () => {
+  it('the three dots open the editor', async () => {
+    const fake = makeFakeEngine();
+    const onEdit = vi.fn();
+    const road = makeMix({ id: 'p1', name: 'Road', items: [makeMixItem({ soundId: 'drip' })] });
+    render(
+      <I18nProvider initial="en">
+        <PlayerProvider sounds={[drip]} mixes={[road]} engine={fake.engine}>
+          <ul>
+            <MixTile mix={road} layout="list" onEdit={onEdit} />
+          </ul>
+        </PlayerProvider>
+      </I18nProvider>,
+    );
+    const user = userEvent.setup();
+    expect(screen.getByRole('button', { name: 'Play Road' })).toBeInTheDocument();
+    const dots = screen.getByRole('button', { name: 'Edit Road' });
+    expect(dots).not.toHaveAttribute('aria-haspopup');
+    await user.click(dots);
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+});
+
+describe('MixTile tiny layout', () => {
+  it('shows the name, no meta line and no edit button, and a tap toggles the mix', async () => {
+    const fake = makeFakeEngine();
+    const onEdit = vi.fn();
+    const tavern = makeMix({
+      id: 'm1',
+      name: 'Tavern',
+      items: [makeMixItem({ id: 'i1', soundId: 'drip', mode: 'loop', volume: 1 })],
+    });
+    render(
+      <I18nProvider initial="en">
+        <PlayerProvider sounds={[drip]} mixes={[tavern]} engine={fake.engine}>
+          <ul>
+            <MixTile mix={tavern} layout="tiny" onEdit={onEdit} />
+          </ul>
+        </PlayerProvider>
+      </I18nProvider>,
+    );
+    const user = userEvent.setup();
+    expect(screen.getByText('Tavern')).toBeInTheDocument();
+    expect(screen.queryByText('Mix')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit Tavern' })).not.toBeInTheDocument();
+
+    const tap = screen.getByRole('button', { name: /^Tavern/ });
+    await user.click(tap);
+    expect(fake.engine.getSnapshot().mix?.layers.map((l) => l.id)).toEqual(['item:i1']);
+    expect(tap).toHaveAttribute('aria-pressed', 'true');
+    await user.click(tap);
+    expect(tap).toHaveAttribute('aria-pressed', 'false');
+    expect(onEdit).not.toHaveBeenCalled();
   });
 });
 

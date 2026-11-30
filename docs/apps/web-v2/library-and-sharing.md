@@ -9,6 +9,10 @@ are the behavior the app promises.
 Only the owner edits an added item. Everyone else sets their own volume and scenes, adds their
 own tags, and can remove it from their library — the rest of its editor is greyed out.
 
+Adding or removing an item shows at once everywhere, with no reload: its count moves right
+away, and the Sounds, Mixes and Scenes pages and the Library refresh — an added mix brings its
+sounds and playlists along, a removed one takes them back out.
+
 ## Publishing
 
 Publishing a mix publishes the private sounds and playlists it holds, after a dialog that names

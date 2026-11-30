@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { cx, Icon } from './ui';
 
@@ -18,22 +18,31 @@ const GAP = 4;
 /**
  * A list of actions opened from a button. From tablet width up it drops down from that
  * button; on phones it is a centered panel over a dimmed page, out of the thumb's way.
+ * Given `children` instead of `items`, it holds settings the same way: they stay open while
+ * the reader changes them.
  */
 export function Menu({
   title,
-  items,
+  items = [],
+  children,
+  width = MENU_WIDTH,
   anchor,
   onClose,
 }: {
   /** Names what the actions apply to; shown as the panel's heading on phones. */
   title: string;
-  items: MenuItem[];
+  items?: MenuItem[];
+  /** Settings shown in place of the actions. */
+  children?: ReactNode;
+  /** Drop-down width from tablet up. */
+  width?: number;
   anchor: HTMLElement;
   onClose: () => void;
 }) {
   const titleId = useId();
   const list = useRef<HTMLDivElement>(null);
   const [wide] = useState(() => window.matchMedia(WIDE).matches);
+  const panel = children !== undefined;
   const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
 
   useLayoutEffect(() => {
@@ -41,7 +50,7 @@ export function Menu({
     const measure = () => {
       const box = anchor.getBoundingClientRect();
       const height = list.current?.offsetHeight ?? 0;
-      const left = Math.min(Math.max(8, box.right - MENU_WIDTH), window.innerWidth - MENU_WIDTH - 8);
+      const left = Math.min(Math.max(8, box.right - width), window.innerWidth - width - 8);
       const below = box.bottom + GAP;
       const top = below + height > window.innerHeight - 8 ? Math.max(8, box.top - GAP - height) : below;
       setPlace({ top, left });
@@ -49,10 +58,10 @@ export function Menu({
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [anchor, wide]);
+  }, [anchor, wide, width]);
 
   useEffect(() => {
-    list.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    list.current?.querySelector<HTMLButtonElement>('[role="menuitem"], button')?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -60,7 +69,7 @@ export function Menu({
         anchor.focus();
         return;
       }
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      if (panel || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
       e.preventDefault();
       const buttons = [...(list.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
       const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -77,7 +86,7 @@ export function Menu({
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('scroll', onScroll, true);
     };
-  }, [anchor, onClose, wide]);
+  }, [anchor, onClose, wide, panel]);
 
   const choose = (item: MenuItem) => {
     onClose();
@@ -94,8 +103,9 @@ export function Menu({
     >
       <Icon icon={item.icon} className="text-ink-2" />
       <span className="flex min-w-0 flex-col">
-        <span className="truncate">{item.label}</span>
-        {item.hint && <span className="truncate text-[12px] leading-4 text-ink-3">{item.hint}</span>}
+        {/* Wrapped, never cut: a long name or a French hint keeps every word. */}
+        <span className="break-words">{item.label}</span>
+        {item.hint && <span className="break-words text-[12px] leading-4 text-ink-3">{item.hint}</span>}
       </span>
     </button>
   ));
@@ -109,10 +119,10 @@ export function Menu({
       />
       <div
         ref={list}
-        role="menu"
+        role={panel ? 'dialog' : 'menu'}
         aria-labelledby={wide ? undefined : titleId}
         aria-label={wide ? title : undefined}
-        style={wide ? { top: place?.top ?? -9999, left: place?.left ?? -9999, width: MENU_WIDTH } : undefined}
+        style={wide ? { top: place?.top ?? -9999, left: place?.left ?? -9999, width } : undefined}
         className={cx(
           'flex flex-col gap-0.5 border border-line-strong bg-card p-1.5',
           wide
@@ -125,7 +135,7 @@ export function Menu({
             {title}
           </h2>
         )}
-        {entries}
+        {panel ? children : entries}
       </div>
     </div>,
     document.body,

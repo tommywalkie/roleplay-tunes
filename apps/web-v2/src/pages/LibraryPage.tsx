@@ -1,17 +1,14 @@
-import type { Illustration, Mix, Sound } from '@dnd/shared';
-import { Check, Play, Plus, Square, Trash2, type LucideIcon } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import type { Mix, Sound } from '@dnd/shared';
+import { Check, Plus, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useLibrary, useLibraryEntry, useMixes, useScenes, useSounds } from '../api/hooks';
 import { usePlayer } from '../audio/player';
-import { Thumb } from '../components/Illustration';
-import { AddedBadge } from '../components/AddedBadge';
-import { LicenseBadge } from '../components/LicenseBadge';
-import { OwnerBadge } from '../components/OwnerBadge';
+import { ItemRow, MixSummary, SoundSummary } from '../components/ItemRow';
 import { SoundDetails } from '../components/SoundDetails';
 import { AddMixDialog, RemoveMixDialog } from '../components/MixLibraryDialogs';
 import { RemoveSoundDialog, soundUsage } from '../components/RemoveSoundDialog';
 import { sorted, type Sort } from '../components/Sort';
-import { FALLBACK_ICONS, MODE_ICONS, MODE_LABELS } from '../components/kinds';
+import { FALLBACK_ICONS } from '../components/kinds';
 import { CategoryFilter, inCategories } from '../components/Categories';
 import {
   matches,
@@ -22,7 +19,7 @@ import {
   searchText,
   usePages,
 } from '../components/Page';
-import { Button, EmptyState, IconButton, Lamp, Segmented, cx } from '../components/ui';
+import { Button, EmptyState, Segmented, cx } from '../components/ui';
 import { useI18n } from '../i18n';
 
 type Tab = 'sounds' | 'mixes';
@@ -279,23 +276,13 @@ function SoundRow({
   onAdd: () => void;
   onRemove: () => void;
 }) {
-  const { t, duration } = useI18n();
   const player = usePlayer();
-  const ModeIcon = MODE_ICONS[sound.defaultMode];
   return (
-    <Row
+    <ItemRow
       name={sound.name}
       illustration={sound.illustration}
       fallback={FALLBACK_ICONS.sound}
-      what={
-        <span className="flex min-w-0 items-center gap-1.5">
-          <ModeIcon size={14} strokeWidth={1.5} aria-hidden className="shrink-0" />
-          <span className="min-w-0 truncate">
-            {t(MODE_LABELS[sound.defaultMode])}
-            <span className="ml-3 tabular-nums">{duration(sound.durationSec)}</span>
-          </span>
-        </span>
-      }
+      what={<SoundSummary sound={sound} />}
       owner={sound.ownerName}
       description={sound.description}
       details={<SoundDetails sound={sound} />}
@@ -317,9 +304,6 @@ function SoundRow({
   );
 }
 
-/** How many of a mix's sounds are drawn beside its name. */
-const MIX_THUMBS = 4;
-
 function MixRow({
   mix,
   byId,
@@ -331,42 +315,13 @@ function MixRow({
   onAdd: () => void;
   onRemove: () => void;
 }) {
-  const { tn } = useI18n();
   const player = usePlayer();
-  const inside = mix.items.slice(0, MIX_THUMBS).map((item) => byId.get(item.soundId));
-  const extra = mix.items.length - inside.length;
   return (
-    <Row
+    <ItemRow
       name={mix.name}
       illustration={mix.illustration}
       fallback={FALLBACK_ICONS.mix}
-      what={
-        <>
-          {/* The sounds it is made of, as a small overlapping stack of their pictures. */}
-          {inside.length > 0 && (
-            <span className="flex shrink-0 items-center" aria-hidden>
-              {inside.map((sound, i) => (
-                <Thumb
-                  key={mix.items[i]!.id}
-                  value={sound?.illustration ?? { type: 'none' }}
-                  fallback={FALLBACK_ICONS.sound}
-                  size="size-5"
-                  radius="rounded-[5px]"
-                  iconSize="size-3"
-                  className="-ml-1 ring-1 ring-card first:ml-0"
-                />
-              ))}
-              {/* The count under the name already says how many there are in all. */}
-              {extra > 0 && (
-                <span className="-ml-1 flex size-5 items-center justify-center rounded-[5px] border border-line bg-raised font-mono text-[10px] leading-none text-ink-3 ring-1 ring-card">
-                  +{extra}
-                </span>
-              )}
-            </span>
-          )}
-          <span className="truncate">{tn('count.sounds', mix.items.length)}</span>
-        </>
-      }
+      what={<MixSummary mix={mix} byId={byId} />}
       owner={mix.ownerName}
       description={mix.description}
       addedCount={mix.addedCount}
@@ -382,94 +337,6 @@ function MixRow({
         />
       }
     />
-  );
-}
-
-/**
- * One shared item: a picture, its name over what it is, and a right-hand group holding the
- * license, who shared it, and the two buttons.
- *
- * Three zones, not a grid of columns. Fixed columns for the owner and the license ate the
- * name's width on a tablet and left the owner stranded in the middle of the row; the group
- * is sized by its own content and sticks to the right edge, so the name keeps everything
- * that is left. On phones the group drops to a band of its own under the text.
- */
-function Row({
-  name,
-  illustration,
-  fallback,
-  what,
-  owner,
-  description,
-  details,
-  license,
-  addedCount,
-  playing,
-  onPlay,
-  action,
-}: {
-  name: string;
-  illustration: Illustration;
-  fallback: LucideIcon;
-  /** What the item is, under its name: a sound's mode and length, a mix's sounds. */
-  what: ReactNode;
-  /** Who shared it, shown with their initials. */
-  owner: string;
-  description: string | null;
-  /** A sound's own detail lines — who made it, which work — shown above the description. */
-  details?: ReactNode;
-  license?: string | null;
-  /** How many users have it in their library, shown whatever the count. */
-  addedCount: number;
-  playing: boolean;
-  onPlay: () => void;
-  /** Add, remove, or the greyed state of an item that needs no action. */
-  action: ReactNode;
-}) {
-  const { t } = useI18n();
-
-  return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line px-4 py-3 first:border-t-0 md:flex-nowrap md:gap-x-4 md:py-3">
-      <Thumb
-        value={illustration}
-        fallback={fallback}
-        lit={playing}
-        size="size-12 md:size-14"
-        className="shrink-0"
-      />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span className="flex items-center gap-2">
-          <Lamp on={playing} />
-          <span className="truncate text-[15px] leading-6 font-medium">{name}</span>
-        </span>
-        <span className="flex h-5 min-w-0 items-center gap-3 text-[13px] leading-5 text-ink-3">
-          {what}
-          {license && <LicenseBadge value={license} />}
-        </span>
-        {details}
-        {description && (
-          <p className="line-clamp-2 text-[14px] leading-5 text-ink-2 md:line-clamp-1">
-            {description}
-          </p>
-        )}
-      </div>
-      <div className="flex w-full items-center gap-3 md:w-auto md:shrink-0">
-        <OwnerBadge owner={owner} />
-        <AddedBadge count={addedCount} />
-
-        <span className="ml-auto flex shrink-0 items-center gap-2 md:ml-0">
-          <IconButton
-            icon={playing ? Square : Play}
-            label={t(playing ? 'library.stop' : 'library.play', { name })}
-            aria-pressed={playing}
-            onClick={onPlay}
-            variant="secondary"
-            className={playing ? 'text-lamp hover:text-lamp' : undefined}
-          />
-          {action}
-        </span>
-      </div>
-    </li>
   );
 }
 

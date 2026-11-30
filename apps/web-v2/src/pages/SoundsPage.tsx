@@ -1,22 +1,23 @@
 import type { Me } from '@dnd/shared';
 import { Upload } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useMixes, useScenes, useSounds } from '../api/hooks';
 import { SoundTile } from '../board/tiles';
 import { FALLBACK_ICONS } from '../components/kinds';
 import { CategoryFilter, inCategories } from '../components/Categories';
 import {
-  gridPageSize,
   LibraryButton,
   matches,
   NoMatch,
   Page,
+  PAGE_SIZE,
   Pagination,
   QueryGate,
   searchText,
-  useGridColumns,
+  useFittedPageSize,
   usePages,
 } from '../components/Page';
+import { applyFilters, FilteredOut, useListView, ViewControl } from '../components/ListView';
 import { TileGrid } from '../components/Tile';
 import { sorted, type Sort } from '../components/Sort';
 import { Button, cx, EmptyState } from '../components/ui';
@@ -35,14 +36,18 @@ export function SoundsPage({ me }: { me: Me }) {
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [sort, setSort] = useState<Sort>('name-asc');
 
+  const view = useListView('sounds');
+
   const all = sounds.data ?? [];
-  const found = all.filter((s) => matches(searchText(s), query) && inCategories(s, categoryIds));
-  const grid = useRef<HTMLUListElement>(null);
-  const columns = useGridColumns(grid);
+  const found = applyFilters(all, view.filters, view.offered).filter(
+    (s) => matches(searchText(s), query) && inCategories(s, categoryIds),
+  );
+  const [grid, setGrid] = useState<HTMLUListElement | null>(null);
+  const fitted = useFittedPageSize(grid);
   const pages = usePages(
     sorted(found, sort),
-    `${query}\n${categoryIds.join()}\n${sort}`,
-    gridPageSize(columns),
+    `${query}\n${categoryIds.join()}\n${sort}\n${view.key}`,
+    view.layout === 'list' ? PAGE_SIZE : fitted,
   );
   const editing = all.find((s) => s.id === editingId);
   const uploadButton = (
@@ -60,6 +65,7 @@ export function SoundsPage({ me }: { me: Me }) {
       search={{ value: query, onChange: setQuery }}
       filters={<CategoryFilter value={categoryIds} onChange={setCategoryIds} />}
       sort={{ value: sort, onChange: setSort }}
+      tools={<ViewControl view={view} />}
       bar={<Pagination pages={pages} toTop={false} pinned />}
     >
       <QueryGate loading={sounds.isLoading} error={sounds.error} onRetry={() => void sounds.refetch()}>
@@ -71,12 +77,21 @@ export function SoundsPage({ me }: { me: Me }) {
             action={<LibraryButton />}
           />
         ) : found.length === 0 ? (
-          <NoMatch query={query.trim()} />
+          query.trim() || view.activeCount === 0 ? (
+            <NoMatch query={query.trim()} />
+          ) : (
+            <FilteredOut view={view} />
+          )
         ) : (
           <div className={cx('pb-16 lg:pb-0', pages.motion)}>
-            <TileGrid ref={grid} label={tn('count.sounds', found.length)}>
+            <TileGrid ref={setGrid} label={tn('count.sounds', found.length)} layout={view.layout}>
               {pages.shown.map((sound) => (
-                <SoundTile key={sound.id} sound={sound} onEdit={() => setEditingId(sound.id)} />
+                <SoundTile
+                  key={sound.id}
+                  sound={sound}
+                  layout={view.layout}
+                  onEdit={() => setEditingId(sound.id)}
+                />
               ))}
             </TileGrid>
           </div>

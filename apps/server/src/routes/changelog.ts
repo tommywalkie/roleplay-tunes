@@ -14,7 +14,8 @@ export function changelogRoutes(app: FastifyInstance) {
         summary: 'Release notes',
         description:
           'Every release of the app, newest first, with its notes in one language as sanitized ' +
-          'HTML. A release not translated yet comes in English.',
+          'HTML, and the roadmap when the server has one. Anything not translated yet comes in ' +
+          'English.',
         security: [{ bearerAuth: [] }],
         params: {
           type: 'object',
@@ -26,9 +27,14 @@ export function changelogRoutes(app: FastifyInstance) {
         response: {
           200: {
             type: 'object',
-            required: ['latest', 'releases'],
+            required: ['latest', 'releases', 'roadmap'],
             properties: {
               latest: { type: 'string', nullable: true, description: 'The newest version' },
+              roadmap: {
+                type: 'string',
+                nullable: true,
+                description: 'What is planned, as sanitized HTML; null when there is no roadmap',
+              },
               releases: {
                 type: 'array',
                 items: {

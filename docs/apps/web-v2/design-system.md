@@ -59,6 +59,15 @@ Read the values there — do not copy them elsewhere.
 - **Content illustrations** (what a tile shows): the icon picker / `Illustration` — never a bare
   lucide glyph.
 
+## Labels in controls
+
+A label inside a button or a choice is **never cut** — no ellipsis, no clipped word, in any
+language. Whether a control shows a label is a **design decision** made for that control, never
+left to code at run time: start from the icon alone, and give it a label only where the design
+leaves the label room to show whole — checked in French (the longer language) on the narrowest
+screen and in the fixed width of drop-downs. Several choices side by side (`Segmented`) suit
+short words only; longer choices go one per row, full width, where text wraps.
+
 ## Tooltips
 
 Never use the browser's native `title` attribute for a hover note. Every note goes through the

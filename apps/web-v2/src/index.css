@@ -250,6 +250,45 @@ input[type='range'].fader::-moz-range-thumb {
 .rich-text li {
   margin: 0 0 4px;
 }
+/*
+ * What a line of the release notes or the roadmap is about: a rounded badge the server puts
+ * at the start of the item, one muted colour per kind. Never the lamp, which means sound.
+ */
+.rich-text .note-kind {
+  --kind: #8a8f98;
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--kind) 45%, transparent);
+  background: color-mix(in srgb, var(--kind) 16%, transparent);
+  color: color-mix(in srgb, var(--kind) 55%, white);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+.rich-text .note-kind[data-kind='feature'] {
+  --kind: #5fae7a;
+}
+.rich-text .note-kind[data-kind='quality-of-life'] {
+  --kind: #5b9bd5;
+}
+.rich-text .note-kind[data-kind='bug-fix'] {
+  --kind: #d46a6a;
+}
+.rich-text .note-kind[data-kind='design'] {
+  --kind: #a98bd6;
+}
+.rich-text .note-kind[data-kind='system'] {
+  --kind: #7f95a8;
+}
+.rich-text .note-kind[data-kind='security'] {
+  --kind: #cf6f9f;
+}
+.rich-text .note-kind[data-kind='administration'] {
+  --kind: #4fb0a8;
+}
 .rich-text li > ul,
 .rich-text li > ol {
   margin: 4px 0 0;

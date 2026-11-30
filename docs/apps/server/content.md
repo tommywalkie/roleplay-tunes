@@ -22,6 +22,13 @@ and is served per language. The folder is read once in production and re-read on
 development, so an edited note shows on reload. The server also owns the seen state: whether a
 newer version exists for a user, and recording that they have seen the latest.
 
+A list item opening with a known kind in braces gets a badge with the kind's name in the file's
+language, added after sanitizing; the rules' allowlist is left as it is.
+
+The same folder may hold a **roadmap** per language. It is served with the notes, in the reader's
+language or else English, and is null when there is none. It has no version and plays no part
+in the seen state.
+
 A new version needs both language files and the same version in the root, web and server
 `package.json`; see the repo [`docs/README.md`](../../README.md).
 

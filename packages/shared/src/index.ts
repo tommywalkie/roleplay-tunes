@@ -604,12 +604,55 @@ export const releaseSchema = z.object({
 });
 export type Release = z.infer<typeof releaseSchema>;
 
-/** Every release, newest first. */
+/** Every release, newest first, and what is planned next when the server has a roadmap. */
 export const changelogSchema = z.object({
   latest: z.string().nullable(),
   releases: z.array(releaseSchema),
+  /** Sanitized HTML of the roadmap in one language, or null when there is none. */
+  roadmap: z.string().nullable(),
 });
 export type Changelog = z.infer<typeof changelogSchema>;
+
+/**
+ * What a line of the release notes or the roadmap is about. A list item opening with one in
+ * braces — `- {feature} Playlists` — shows a coloured badge with its name in the reader's
+ * language.
+ */
+export const NOTE_KINDS = [
+  'feature',
+  'quality-of-life',
+  'bug-fix',
+  'design',
+  'system',
+  'security',
+  'administration',
+  'misc',
+] as const;
+export type NoteKind = (typeof NOTE_KINDS)[number];
+
+/** Each kind's badge text, per language. */
+export const NOTE_KIND_LABELS: Record<Locale, Record<NoteKind, string>> = {
+  en: {
+    feature: 'Feature',
+    'quality-of-life': 'Quality of life',
+    'bug-fix': 'Bug fix',
+    design: 'Design',
+    system: 'System',
+    security: 'Security',
+    administration: 'Administration',
+    misc: 'Misc',
+  },
+  fr: {
+    feature: 'Fonctionnalité',
+    'quality-of-life': 'Confort',
+    'bug-fix': 'Correction',
+    design: 'Design',
+    system: 'Système',
+    security: 'Sécurité',
+    administration: 'Administration',
+    misc: 'Divers',
+  },
+};
 
 /** Orders two `major.minor.patch` versions: negative when `a` comes first. */
 export function compareVersions(a: string, b: string): number {
