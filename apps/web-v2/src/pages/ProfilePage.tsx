@@ -21,7 +21,7 @@ import { ChangelogDialog } from '../components/ChangelogDialog';
 import { CONTACT_FORM_ENABLED, ContactDialog } from '../components/ContactDialog';
 import { CreditsDialog } from '../components/CreditsDialog';
 import { InstallDialog, runsInstalled } from '../components/InstallDialog';
-import { initials } from '../components/OwnerBadge';
+import { Avatar } from '../components/Avatar';
 import { PrivacyDialog } from '../components/PrivacyDialog';
 import { TermsDialog } from '../components/TermsDialog';
 import { Button, ErrorNote, Icon } from '../components/ui';
@@ -44,12 +44,7 @@ export function ProfilePage({ me }: { me: Me }) {
     <div className="mx-auto flex w-full max-w-[560px] animate-enter flex-col gap-6 px-4 pb-10 pt-6 md:px-8 md:pt-8">
       <h1 className="sr-only">{t('profile.title')}</h1>
       <section className="flex flex-col items-center gap-4 rounded-[20px] border border-line bg-card px-6 pb-8 pt-10 text-center">
-        <span
-          aria-hidden
-          className="flex size-24 items-center justify-center rounded-full border border-line-strong bg-raised text-[32px] leading-10 font-medium text-ink"
-        >
-          {initials(me.name)}
-        </span>
+        <Avatar name={me.name} url={me.avatarUrl} className="size-24 text-[32px] leading-10 text-ink" />
         <div className="flex min-w-0 flex-col gap-1">
           <span className="text-[13px] leading-5 text-ink-3">{t('profile.label')}</span>
           <span className="truncate text-[24px] leading-8 font-medium">{me.name}</span>

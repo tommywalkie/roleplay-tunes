@@ -7,14 +7,9 @@ import { useI18n } from '../i18n';
 import { Dialog } from './Dialog';
 import { Button, ErrorNote, Field, TextInput } from './ui';
 
-/** How the contact form runs, from the server (`GET /api/settings/contact.js`). */
-export type ContactMode = 'off' | 'local' | 'provider';
-
-/** What that script sets, before the app starts. */
+/** What `GET /api/settings/contact.js` sets before the app starts. */
 interface InjectedSettings {
   mode?: string;
-  provider?: string;
-  endpoint?: string | null;
 }
 
 declare global {
@@ -26,54 +21,15 @@ declare global {
 const injected: InjectedSettings =
   typeof window === 'undefined' ? {} : (window.__CONTACT_FORM__ ?? {});
 
-export const CONTACT_FORM_MODE: ContactMode =
-  injected.mode === 'local' || injected.mode === 'provider' ? injected.mode : 'off';
-
-/** False when no contact form is configured: the screens that offer it hide the entry. */
-export const CONTACT_FORM_ENABLED = CONTACT_FORM_MODE !== 'off';
-
-/** The form service's endpoint, `provider` mode only. */
-const CONTACT_FORM_ENDPOINT: string = injected.endpoint?.trim() ?? '';
-
-const CONTACT_FORM_PROVIDER: string = injected.provider?.trim() || 'dsforms';
-
 /**
- * The honeypot and redirect field names each provider's form reads. Only `dsforms` has been
- * tried; the other two are best-effort and may need fields of their own.
+ * False when the server has no contact form: the screens that offer it hide the entry. Where
+ * the messages go (the admin page, or an email) is the server's business, not the app's.
  */
-const PROVIDER_FIELDS: Record<string, { honeypot: string; redirect: string }> = {
-  dsforms: { honeypot: '_honeypot', redirect: '_redirect' },
-  formspree: { honeypot: '_gotcha', redirect: '_next' },
-  web3forms: { honeypot: 'botcheck', redirect: 'redirect' },
-};
-
-/** Where the form service sends the browser back: the page it left, marked as sent. */
-const SENT_PARAM = 'contact';
-const SENT_VALUE = 'sent';
+export const CONTACT_FORM_ENABLED = injected.mode === 'on';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** The current page with the "sent" mark, so a provider form returns to where it started. */
-function redirectBack(): string {
-  const url = new URL(window.location.href);
-  url.searchParams.set(SENT_PARAM, SENT_VALUE);
-  return url.href;
-}
-
-/**
- * True once, right after the form service brought the browser back: the mark is taken off
- * the address at once, so a reload does not say "sent" again.
- */
-function takeSentMark(): boolean {
-  const url = new URL(window.location.href);
-  if (url.searchParams.get(SENT_PARAM) !== SENT_VALUE) return false;
-  url.searchParams.delete(SENT_PARAM);
-  window.history.replaceState(window.history.state, '', url);
-  return true;
-}
-const sentOnLoad = typeof window !== 'undefined' && takeSentMark();
-
-/** The "message sent" words, shared by the return notice and the local form's success. */
+/** The "message sent" words, shown in place once the server took the message. */
 function SentBody() {
   const { t } = useI18n();
   return (
@@ -85,37 +41,10 @@ function SentBody() {
   );
 }
 
-/** "Message sent", shown once when the app opens back from the form service. */
-export function ContactSentNotice() {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(sentOnLoad);
-  if (!open) return null;
-  const close = () => setOpen(false);
-  return (
-    <Dialog
-      title={t('contact.title')}
-      onClose={close}
-      footer={
-        <Button variant="primary" onClick={close} className="ml-auto">
-          {t('common.close')}
-        </Button>
-      }
-    >
-      <SentBody />
-    </Dialog>
-  );
-}
-
 /**
- * A message to whoever runs the app. Two modes, from the server (`GET /api/settings/contact.js`):
- *
- * - `local`: the dialog posts the message to this server (`POST /api/contact`), which keeps
- *   it for the admin. The page stays put and the success shows in place.
- * - `provider`: the dialog *is* the form the browser posts (`post`), with the field names
- *   the chosen service reads. The browser leaves for that service, which records the message
- *   and redirects back to this page marked `?contact=sent`; `ContactSentNotice` then says
- *   "sent". A request from script would hit CORS, which most services do not answer, hence a
- *   real submission.
+ * A message to whoever runs the app. The dialog posts it to this server (`POST /api/contact`),
+ * which keeps it for the admin page or emails it on, as the server is set up; the page stays
+ * put and the success shows in place.
  *
  * A signed-in user's name and email are filled in; they can change both.
  */
@@ -127,8 +56,6 @@ export function ContactDialog({
   onClose: () => void;
 }) {
   const { t, errorText } = useI18n();
-  const provider = CONTACT_FORM_MODE === 'provider';
-  const fields = PROVIDER_FIELDS[CONTACT_FORM_PROVIDER] ?? PROVIDER_FIELDS.dsforms;
   const honeypot = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(me?.name ?? '');
   const [email, setEmail] = useState(me?.email ?? '');
@@ -141,8 +68,8 @@ export function ContactDialog({
   const emailOk = EMAIL.test(email.trim());
   const complete = name.trim() !== '' && emailOk && message.trim() !== '';
 
-  // Local mode posts from script, so the dialog form does not validate: do it here, then send.
-  const sendLocal = async () => {
+  // Posted from script, so the dialog form does not validate: do it here, then send.
+  const send = async () => {
     setChecked(true);
     if (!complete || sending) return;
     setSending(true);
@@ -181,16 +108,13 @@ export function ContactDialog({
     );
   }
 
-  // A provider form sends itself; a local form is validated and sent from script.
-  const error = (field: boolean) =>
-    checked && !provider && field ? t('contact.required') : undefined;
+  const error = (field: boolean) => (checked && field ? t('contact.required') : undefined);
 
   return (
     <Dialog
       title={t('contact.title')}
       onClose={onClose}
-      post={provider ? CONTACT_FORM_ENDPOINT : undefined}
-      onSubmit={provider ? undefined : () => void sendLocal()}
+      onSubmit={() => void send()}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} className="ml-auto">
@@ -219,7 +143,7 @@ export function ContactDialog({
       <Field
         label={t('login.email')}
         hint={t('contact.emailHint')}
-        error={checked && !provider && !emailOk ? t('contact.invalidEmail') : undefined}
+        error={checked && !emailOk ? t('contact.invalidEmail') : undefined}
       >
         {(id) => (
           <TextInput
@@ -246,23 +170,16 @@ export function ContactDialog({
         error={error(message.trim() === '')}
       />
       {failure && <ErrorNote>{failure}</ErrorNote>}
-      {/* Left empty by people, filled by bots. A provider reads it by name; the local server
-          reads it from the request body. */}
+      {/* Left empty by people, filled by bots; the server reads it from the request body. */}
       <input
         ref={honeypot}
         type="text"
-        name={provider ? fields.honeypot : '_honeypot'}
+        name="_honeypot"
         tabIndex={-1}
         autoComplete="off"
         aria-hidden
         style={{ display: 'none' }}
       />
-      {provider && (
-        <>
-          <input type="hidden" name={fields.redirect} value={redirectBack()} />
-          <p className="text-[13px] leading-5 text-ink-3">{t('contact.leaving')}</p>
-        </>
-      )}
     </Dialog>
   );
 }

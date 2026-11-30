@@ -185,7 +185,7 @@ describe('ViewControl', () => {
     const radios = within(display).getAllByRole('radio');
     expect(radios[0]).toHaveTextContent('Picture, name and details');
     expect(radios[1]).toHaveTextContent('Picture and name only');
-    expect(radios[2]).toHaveTextContent('Small square tiles, more to a row, no menu');
+    expect(radios[2]).toHaveTextContent('Narrow tiles, more to a row, no menu');
     expect(radios[3]).toHaveTextContent('One row per item, with its description');
     expect(within(display).getByRole('radio', { name: /^Classic/ })).toHaveAttribute('aria-checked', 'true');
 

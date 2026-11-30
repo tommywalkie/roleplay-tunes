@@ -26,8 +26,13 @@ const SETTINGS = [
   'TRUST_PROXY',
   'RATE_LIMIT',
   'CONTACT_FORM_MODE',
-  'CONTACT_FORM_PROVIDER',
-  'CONTACT_FORM_ENDPOINT',
+  'CONTACT_FORM_TO',
+  'SMTP_HOST',
+  'SMTP_PORT',
+  'SMTP_SECURE',
+  'SMTP_USER',
+  'SMTP_PASSWORD',
+  'SMTP_FROM',
   'LOG_LEVEL',
 ];
 for (const name of SETTINGS) delete process.env[name];

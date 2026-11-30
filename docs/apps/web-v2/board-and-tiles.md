@@ -16,9 +16,9 @@ The Sounds and Mixes pages each offer four displays (see
 
 - **Classic**: the tile as described above.
 - **Compact**: the tile's picture and name only, without the line of details under it.
-- **Tiny**: small square tiles — a square picture and the name on one line, cut if long, so
-  every tile is the same height — packed
-  closer, so a phone fits three to a row where classic fits two. No three-dot button: a tap
+- **Tiny**: narrow tiles exactly as tall as compact ones — the same picture band and the name
+  on one line, cut if long — packed closer, so a phone fits three to a row where classic fits
+  two. No three-dot button: a tap
   plays, and the menu and editor are reached from another display.
 - **List**: one row per item, like the Library's — picture, name, what it is, license, owner,
   how many users added it, description — with a play button and the item's own three-dot

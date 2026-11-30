@@ -36,6 +36,12 @@ export const users = sqliteTable('users', {
   termsAcceptedAt: timestamp('termsAcceptedAt'),
   /** The newest changelog version the user has seen. Only moves forward. */
   changelogSeenVersion: text('changelogSeenVersion'),
+  /**
+   * Key of the user's profile picture in `images`, or null. Not Better Auth's own `image`
+   * field: its update and sign-up endpoints let a client write that one, and a picture must
+   * only ever be one the server stored for this user.
+   */
+  avatarKey: text('avatarKey'),
   // Per-user limit overrides. Null means "use the server default".
   limitStorageBytes: integer('limitStorageBytes'),
   limitAudioFileBytes: integer('limitAudioFileBytes'),

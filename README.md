@@ -80,7 +80,7 @@ docker run -d -p 3000:3000 -v ambiance-data:/data \
 
 All server settings are listed and explained in `.env.example`. The server checks them at start and refuses to run on an invalid value.
 
-The contact form has two modes, set with `CONTACT_FORM_MODE`. The server reads these at start and hands them to the app at runtime, so a restart applies a change (no rebuild, and nothing to pass at build time). `local` keeps the messages on this server, and an administrator reads them in the Admin page. `provider` posts them to a form service: give `CONTACT_FORM_PROVIDER` (`dsforms`, `formspree` or `web3forms`; only `dsforms` has been tried) and `CONTACT_FORM_ENDPOINT`. Left unset, the app shows no contact form.
+The contact form has two modes, set with `CONTACT_FORM_MODE`. The server reads it at start, so a restart applies a change (no rebuild). `local` keeps the messages on this server, and an administrator reads them in the Admin page. `smtp` emails each message to `CONTACT_FORM_TO` through your mail server (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`) and keeps nothing; replying to the email answers the person who wrote. Left unset, the app shows no contact form.
 
 ## License
 

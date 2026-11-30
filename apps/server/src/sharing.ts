@@ -253,6 +253,23 @@ export function ownerNames(ids: Iterable<string>): Map<string, string> {
   );
 }
 
+/** The address of a stored profile picture, or null for none. */
+export const avatarUrl = (key: string | null | undefined) => (key ? `/api/images/${key}` : null);
+
+/** Profile picture addresses by account id, null for an account without one. */
+export function ownerAvatars(ids: Iterable<string>): Map<string, string | null> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return new Map();
+  return new Map(
+    db
+      .select({ id: users.id, key: users.avatarKey })
+      .from(users)
+      .where(inArray(users.id, unique))
+      .all()
+      .map((r) => [r.id, avatarUrl(r.key)]),
+  );
+}
+
 /** The user's own volume for each sound they did not upload. */
 export function soundVolumesOf(userId: string): Map<string, number> {
   return new Map(
@@ -437,8 +454,8 @@ export function reusableImage(userId: string, key: string) {
 }
 
 /**
- * Whether the user may see an image: they uploaded it, one of their items shows it, or a
- * public item shows it.
+ * Whether the user may see an image: they uploaded it, one of their items shows it, a
+ * public item shows it, or it is someone's profile picture (shown beside what they share).
  */
 export function canSeeImage(userId: string, key: string): boolean {
   const row = db.select({ ownerId: images.ownerId }).from(images).where(eq(images.key, key)).get();
@@ -448,7 +465,8 @@ export function canSeeImage(userId: string, key: string): boolean {
     .prepare(
       `SELECT 1 FROM sounds WHERE imageKey = @k AND (ownerId = @u OR isPublic = 1)
        UNION ALL SELECT 1 FROM mixes WHERE imageKey = @k AND (ownerId = @u OR isPublic = 1)
-       UNION ALL SELECT 1 FROM scenes WHERE imageKey = @k AND ownerId = @u LIMIT 1`,
+       UNION ALL SELECT 1 FROM scenes WHERE imageKey = @k AND ownerId = @u
+       UNION ALL SELECT 1 FROM users WHERE avatarKey = @k LIMIT 1`,
     )
     .get({ k: key, u: userId });
   return shown !== undefined;
@@ -468,7 +486,8 @@ export async function releaseImages(keys: (string | null | undefined)[]) {
       .prepare(
         `SELECT 1 FROM sounds WHERE imageKey = @k
          UNION ALL SELECT 1 FROM mixes WHERE imageKey = @k
-         UNION ALL SELECT 1 FROM scenes WHERE imageKey = @k LIMIT 1`,
+         UNION ALL SELECT 1 FROM scenes WHERE imageKey = @k
+         UNION ALL SELECT 1 FROM users WHERE avatarKey = @k LIMIT 1`,
       )
       .get({ k: key });
     if (used) continue;

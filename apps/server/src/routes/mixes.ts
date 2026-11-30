@@ -31,6 +31,7 @@ import {
   mixColumns,
   mixVolumesOf,
   ownerLoopsOf,
+  ownerAvatars,
   ownerNames,
   soundLoopsOf,
   prune,
@@ -90,6 +91,7 @@ export const mixResponse = {
     access: { type: 'string', enum: ['owner', 'added', 'available'] },
     addedCount: { type: 'integer', description: 'How many users have it in their library' },
     ownerName: { type: 'string' },
+    ownerAvatarUrl: { type: 'string', nullable: true, description: "The owner's profile picture" },
     illustration: { type: 'object', additionalProperties: true },
     items: { type: 'array', items: itemResponse },
     playlists: { type: 'array', items: playlistEntry },
@@ -159,6 +161,7 @@ const idParams = {
 export interface MixView {
   access: Access;
   ownerName: string;
+  ownerAvatarUrl: string | null;
   sceneIds: string[];
   /** The viewer's own volumes by sound id, for a mix they did not create. */
   volumes?: Map<string, number>;
@@ -269,6 +272,7 @@ export function toMix(row: CountedMix, items: ItemRow[], view: MixView): Mix {
     access: view.access,
     addedCount: row.addedCount,
     ownerName: view.ownerName,
+    ownerAvatarUrl: view.ownerAvatarUrl,
     illustration: toIllustration(row),
     items: items.map((item) => toItem(item, view.volumes?.get(item.soundId))),
     playlists: view.playlists ?? [],
@@ -307,6 +311,7 @@ function mixFor(userId: string, row: CountedMix, access: Access): Mix {
   return toMix(row, itemsOf(row.id), {
     access,
     ownerName: ownerNames([row.ownerId]).get(row.ownerId) ?? '',
+    ownerAvatarUrl: ownerAvatars([row.ownerId]).get(row.ownerId) ?? null,
     sceneIds: sceneIdsByMix(userId).get(row.id) ?? [],
     volumes: access === 'owner' ? undefined : mixVolumesOf(userId).get(row.id),
     playlists: playlistsByMix([row.id]).get(row.id),
@@ -425,6 +430,7 @@ export function mixesRoutes(app: FastifyInstance) {
     const playlists = playlistsByMix(rows.map((r) => r.id));
     const sceneIds = sceneIdsByMix(user.id);
     const names = ownerNames(rows.map((r) => r.ownerId));
+    const avatars = ownerAvatars(rows.map((r) => r.ownerId));
     const volumes = mixVolumesOf(user.id);
     const tags = tagsOfMany('mix', user.id, new Map(rows.map((r) => [r.id, r.ownerId])));
     return rows.map((row) => {
@@ -432,6 +438,7 @@ export function mixesRoutes(app: FastifyInstance) {
       return toMix(row, items.get(row.id) ?? [], {
         access,
         ownerName: names.get(row.ownerId) ?? '',
+        ownerAvatarUrl: avatars.get(row.ownerId) ?? null,
         sceneIds: sceneIds.get(row.id) ?? [],
         volumes: access === 'owner' ? undefined : volumes.get(row.id),
         playlists: playlists.get(row.id),

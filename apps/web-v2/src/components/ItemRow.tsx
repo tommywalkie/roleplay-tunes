@@ -25,6 +25,7 @@ export function ItemRow({
   fallback,
   what,
   owner,
+  ownerAvatarUrl,
   description,
   details,
   license,
@@ -38,8 +39,9 @@ export function ItemRow({
   fallback: LucideIcon;
   /** What the item is, under its name: a sound's mode and length, a mix's sounds. */
   what: ReactNode;
-  /** Who shared it, shown with their initials. */
+  /** Who shared it, shown with their profile picture or initials. */
   owner: string;
+  ownerAvatarUrl: string | null;
   description: string | null;
   /** A sound's own detail lines — who made it, which work — shown above the description. */
   details?: ReactNode;
@@ -79,7 +81,7 @@ export function ItemRow({
         )}
       </div>
       <div className="flex w-full items-center gap-3 md:w-auto md:shrink-0">
-        <OwnerBadge owner={owner} />
+        <OwnerBadge owner={owner} avatarUrl={ownerAvatarUrl} />
         <AddedBadge count={addedCount} />
 
         <span className="ml-auto flex shrink-0 items-center gap-2 md:ml-0">

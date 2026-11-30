@@ -145,6 +145,77 @@ describe('loadConfig', () => {
     });
   });
 
+  describe('contact form by SMTP', () => {
+    const smtp = (extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
+      CONTACT_FORM_MODE: 'smtp',
+      SMTP_HOST: 'smtp.example.test',
+      SMTP_FROM: 'noreply@example.test',
+      CONTACT_FORM_TO: 'owner@example.test',
+      ...extra,
+    });
+
+    it('requires SMTP_HOST, SMTP_FROM and CONTACT_FORM_TO, listing each one missing', () => {
+      let message = '';
+      try {
+        loadConfig({ CONTACT_FORM_MODE: 'smtp' });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toMatch(/SMTP_HOST: required when CONTACT_FORM_MODE=smtp/);
+      expect(message).toMatch(/SMTP_FROM: required when CONTACT_FORM_MODE=smtp/);
+      expect(message).toMatch(/CONTACT_FORM_TO: required when CONTACT_FORM_MODE=smtp/);
+
+      expect(() => loadConfig(smtp({ SMTP_HOST: '' }))).toThrow(/SMTP_HOST/);
+      expect(() => loadConfig(smtp({ SMTP_FROM: '' }))).toThrow(/SMTP_FROM/);
+      expect(() => loadConfig(smtp({ CONTACT_FORM_TO: '' }))).toThrow(/CONTACT_FORM_TO/);
+    });
+
+    it('refuses SMTP_USER without SMTP_PASSWORD, and the reverse', () => {
+      expect(() => loadConfig(smtp({ SMTP_USER: 'mailer' }))).toThrow(/SMTP_USER, SMTP_PASSWORD/);
+      expect(() => loadConfig(smtp({ SMTP_PASSWORD: 'secret' }))).toThrow(
+        /SMTP_USER, SMTP_PASSWORD/,
+      );
+    });
+
+    it('defaults to port 587 without TLS from the first byte, and no sign-in', () => {
+      expect(loadConfig(smtp()).smtp).toEqual({
+        host: 'smtp.example.test',
+        port: 587,
+        secure: false,
+        auth: null,
+        from: 'noreply@example.test',
+        to: 'owner@example.test',
+      });
+      expect(loadConfig(smtp({ SMTP_USER: '', SMTP_PASSWORD: '' })).smtp?.auth).toBeNull();
+    });
+
+    it('uses TLS from the first byte on port 465 unless SMTP_SECURE says otherwise', () => {
+      expect(loadConfig(smtp({ SMTP_PORT: '465' })).smtp).toMatchObject({ port: 465, secure: true });
+      expect(loadConfig(smtp({ SMTP_PORT: '465', SMTP_SECURE: 'false' })).smtp?.secure).toBe(false);
+      expect(loadConfig(smtp({ SMTP_PORT: '2525', SMTP_SECURE: 'true' })).smtp).toMatchObject({
+        port: 2525,
+        secure: true,
+      });
+      expect(loadConfig(smtp({ SMTP_SECURE: '1' })).smtp?.secure).toBe(true);
+    });
+
+    it('signs in with SMTP_USER and SMTP_PASSWORD when both are set', () => {
+      expect(loadConfig(smtp({ SMTP_USER: 'mailer', SMTP_PASSWORD: 'secret' })).smtp?.auth).toEqual(
+        { user: 'mailer', pass: 'secret' },
+      );
+    });
+
+    it('refuses the removed provider mode at start', () => {
+      expect(() => loadConfig({ CONTACT_FORM_MODE: 'provider' })).toThrow(/CONTACT_FORM_MODE/);
+    });
+
+    it('keeps no SMTP settings in local mode or with no contact form', () => {
+      expect(loadConfig({ CONTACT_FORM_MODE: 'local', SMTP_HOST: 'smtp.example.test' }).smtp).toBeNull();
+      expect(loadConfig({}).smtp).toBeNull();
+      expect(loadConfig({ CONTACT_FORM_MODE: '' }).smtp).toBeNull();
+    });
+  });
+
   describe('other settings', () => {
     it('lowercases ADMIN_EMAIL', () => {
       expect(loadConfig({ ADMIN_EMAIL: 'Boss@Example.COM' }).adminEmail).toBe('boss@example.com');

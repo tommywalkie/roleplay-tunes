@@ -13,6 +13,9 @@ const bool = (fallback: boolean) =>
     .optional()
     .transform((v) => (v === undefined ? fallback : v === 'true' || v === '1'));
 
+/** An email address, or nothing (an empty value counts as nothing). */
+const optionalEmail = z.email().optional().or(z.literal('').transform(() => undefined));
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   HOST: z.string().min(1).default('0.0.0.0'),
@@ -45,15 +48,24 @@ const envSchema = z.object({
   RATE_LIMIT: bool(true),
   /**
    * How the contact form works. `local`: this server stores the messages, and an
-   * administrator reads them in the admin page. `provider`: the page posts the form to
-   * CONTACT_FORM_ENDPOINT, whose origin must then join the Content-Security-Policy's
-   * `form-action`. Empty (the default): no contact form at all.
+   * administrator reads them in the admin page. `smtp`: this server emails each message to
+   * CONTACT_FORM_TO through the SMTP_* server, and keeps nothing. Empty (the default): no
+   * contact form at all.
    */
-  CONTACT_FORM_MODE: z.enum(['', 'local', 'provider']).optional(),
-  /** Which provider's field names `provider` mode posts with. Only `dsforms` is tried. */
-  CONTACT_FORM_PROVIDER: z.enum(['dsforms', 'formspree', 'web3forms']).optional(),
-  /** The form service's endpoint, in `provider` mode only. */
-  CONTACT_FORM_ENDPOINT: z.url().optional().or(z.literal('').transform(() => undefined)),
+  CONTACT_FORM_MODE: z.enum(['', 'local', 'smtp']).optional(),
+  /** Who receives the contact messages, in `smtp` mode. */
+  CONTACT_FORM_TO: optionalEmail,
+  /** The mail server that sends them, in `smtp` mode. */
+  SMTP_HOST: z.string().trim().optional(),
+  /** 587 by default (submission, upgraded to TLS); 465 for TLS from the first byte. */
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  /** TLS from the first byte. Defaults to true on port 465, false otherwise. */
+  SMTP_SECURE: z.enum(['true', 'false', '1', '0']).optional(),
+  /** The account the server signs in with. Leave both empty for a server that needs none. */
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  /** The sender of the messages: an address the mail server lets SMTP_USER send from. */
+  SMTP_FROM: optionalEmail,
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
 });
 
@@ -79,13 +91,20 @@ export interface Config {
   rateLimit: boolean;
   logLevel: string;
   /** How the contact form runs; `off` hides it. */
-  contactFormMode: 'off' | 'local' | 'provider';
-  /** The field-name convention `provider` mode posts with. */
-  contactFormProvider: 'dsforms' | 'formspree' | 'web3forms';
-  /** The form service's endpoint in `provider` mode. Null otherwise. */
-  contactFormEndpoint: string | null;
-  /** Origin of that endpoint, allowed as a form target. Null unless `provider`. */
-  contactFormOrigin: string | null;
+  contactFormMode: 'off' | 'local' | 'smtp';
+  /** Where and how `smtp` mode sends the messages. Null in any other mode. */
+  smtp: SmtpSettings | null;
+}
+
+export interface SmtpSettings {
+  host: string;
+  port: number;
+  /** TLS from the first byte (port 465); otherwise the connection is upgraded with STARTTLS. */
+  secure: boolean;
+  /** Null for a mail server that takes mail without signing in. */
+  auth: { user: string; pass: string } | null;
+  from: string;
+  to: string;
 }
 
 export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
@@ -116,18 +135,33 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
   }
 
   const contactFormMode =
-    env.CONTACT_FORM_MODE === 'local' || env.CONTACT_FORM_MODE === 'provider'
+    env.CONTACT_FORM_MODE === 'local' || env.CONTACT_FORM_MODE === 'smtp'
       ? env.CONTACT_FORM_MODE
       : 'off';
-  if (contactFormMode === 'provider' && !env.CONTACT_FORM_PROVIDER) {
-    throw new Error(
-      'Invalid server settings:\n  CONTACT_FORM_PROVIDER: required when CONTACT_FORM_MODE=provider',
-    );
-  }
-  if (contactFormMode === 'provider' && !env.CONTACT_FORM_ENDPOINT) {
-    throw new Error(
-      'Invalid server settings:\n  CONTACT_FORM_ENDPOINT: required when CONTACT_FORM_MODE=provider',
-    );
+  let smtp: SmtpSettings | null = null;
+  if (contactFormMode === 'smtp') {
+    const missing = (
+      [
+        ['SMTP_HOST', env.SMTP_HOST],
+        ['SMTP_FROM', env.SMTP_FROM],
+        ['CONTACT_FORM_TO', env.CONTACT_FORM_TO],
+      ] as const
+    )
+      .filter(([, value]) => !value)
+      .map(([name]) => `  ${name}: required when CONTACT_FORM_MODE=smtp`);
+    if (Boolean(env.SMTP_USER) !== Boolean(env.SMTP_PASSWORD)) {
+      missing.push('  SMTP_USER, SMTP_PASSWORD: set both, or neither');
+    }
+    if (missing.length > 0) throw new Error(`Invalid server settings:\n${missing.join('\n')}`);
+    const port = env.SMTP_PORT ?? 587;
+    smtp = {
+      host: env.SMTP_HOST!,
+      port,
+      secure: env.SMTP_SECURE ? env.SMTP_SECURE === 'true' || env.SMTP_SECURE === '1' : port === 465,
+      auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASSWORD! } : null,
+      from: env.SMTP_FROM!,
+      to: env.CONTACT_FORM_TO!,
+    };
   }
 
   const dataDir = resolve(env.DATA_DIR);
@@ -159,12 +193,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     rateLimit: isTest ? source.RATE_LIMIT === 'true' : env.RATE_LIMIT,
     logLevel: env.LOG_LEVEL ?? (isTest ? 'silent' : 'info'),
     contactFormMode,
-    contactFormProvider: env.CONTACT_FORM_PROVIDER ?? 'dsforms',
-    contactFormEndpoint: contactFormMode === 'provider' ? (env.CONTACT_FORM_ENDPOINT ?? null) : null,
-    contactFormOrigin:
-      contactFormMode === 'provider' && env.CONTACT_FORM_ENDPOINT
-        ? new URL(env.CONTACT_FORM_ENDPOINT).origin
-        : null,
+    smtp,
   };
 }
 

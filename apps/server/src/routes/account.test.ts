@@ -3,19 +3,25 @@ import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import sharp from 'sharp';
+import type { Library, Me, Mix, Sound } from '@dnd/shared';
 import { buildApp } from '../app.js';
 import { config } from '../config.js';
 import { db } from '../db/index.js';
-import { accounts, mixes, scenes, sessions, sounds, users } from '../db/schema.js';
+import { accounts, images, mixes, scenes, sessions, sounds, users } from '../db/schema.js';
 import { setSignupsOpen, writeSetting } from '../settings.js';
+import { imagePath } from '../storage.js';
 import {
   call,
   cookieHeader,
   createMix,
   createScene,
   expectError,
+  multipart,
   signUp,
   uploadSound,
+  wavFile,
+  type TestUser,
 } from '../test/helpers.js';
 
 let app: FastifyInstance;
@@ -45,6 +51,7 @@ describe('GET /api/me', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(Object.keys(body).sort()).toEqual([
+      'avatarUrl',
       'changelogUnseen',
       'email',
       'id',
@@ -326,5 +333,198 @@ describe('DELETE /api/me', () => {
     const me = (await call(app, again, 'GET', '/api/me')).json();
     expect(me.usage).toEqual({ storageBytes: 0, sounds: 0, mixes: 0, scenes: 0 });
     expect(me.id).not.toBe(user.id);
+  });
+});
+
+describe('profile picture', () => {
+  async function pngFile(): Promise<Buffer> {
+    return sharp({
+      create: { width: 64, height: 64, channels: 3, background: { r: 40, g: 120, b: 200 } },
+    })
+      .png()
+      .toBuffer();
+  }
+  async function jpegFile(): Promise<Buffer> {
+    return sharp({
+      create: { width: 80, height: 48, channels: 3, background: { r: 200, g: 160, b: 40 } },
+    })
+      .jpeg()
+      .toBuffer();
+  }
+
+  function putAvatar(user: TestUser, content: Buffer, contentType = 'image/png') {
+    const body = multipart({}, { filename: 'me', contentType, content });
+    return app.inject({
+      method: 'PUT',
+      url: '/api/me/avatar',
+      payload: body.payload,
+      headers: { ...body.headers, cookie: user.cookie },
+    });
+  }
+
+  /** Uploads a picture and returns its `/api/images/<key>` address. */
+  async function setAvatar(user: TestUser, content?: Buffer): Promise<string> {
+    const res = await putAvatar(user, content ?? (await pngFile()));
+    expect(res.statusCode, res.body).toBe(200);
+    const url = (res.json() as Me).avatarUrl;
+    expect(url).toMatch(/^\/api\/images\/[0-9a-f-]{36}$/);
+    return url!;
+  }
+
+  const keyOf = (url: string) => url.slice('/api/images/'.length);
+  const imageRow = (key: string) => db.select().from(images).where(eq(images.key, key)).get();
+  const me = async (user: TestUser): Promise<Me> => (await call(app, user, 'GET', '/api/me')).json();
+
+  async function publicSound(owner: TestUser, name = 'Rain'): Promise<Sound> {
+    const sound = await uploadSound(app, owner, { fields: { name } });
+    const res = await call(app, owner, 'PATCH', `/api/sounds/${sound.id}`, { isPublic: true });
+    expect(res.statusCode, res.body).toBe(200);
+    return res.json();
+  }
+
+  it('sets the picture from a PNG or a JPEG and shows it on /api/me', async () => {
+    const user = await signUp(app);
+    expect((await me(user)).avatarUrl).toBeNull();
+
+    const png = await setAvatar(user);
+    expect((await me(user)).avatarUrl).toBe(png);
+    expect(existsSync(imagePath(user.id, keyOf(png)))).toBe(true);
+    expect(imageRow(keyOf(png))?.ownerId).toBe(user.id);
+
+    const jpeg = await setAvatar(user, await jpegFile());
+    expect((await me(user)).avatarUrl).toBe(jpeg);
+    const img = await call(app, user, 'GET', jpeg);
+    expect(img.statusCode).toBe(200);
+    expect(img.headers['content-type']).toContain('image/webp');
+  });
+
+  it('replaces the previous picture and deletes its file and row', async () => {
+    const user = await signUp(app);
+    const first = await setAvatar(user);
+    const second = await setAvatar(user);
+    expect(second).not.toBe(first);
+    expect((await me(user)).avatarUrl).toBe(second);
+    expect(imageRow(keyOf(first))).toBeUndefined();
+    expect(existsSync(imagePath(user.id, keyOf(first)))).toBe(false);
+    expect(existsSync(imagePath(user.id, keyOf(second)))).toBe(true);
+  });
+
+  it('keeps the previous picture when an item shows it', async () => {
+    const user = await signUp(app);
+    const first = await setAvatar(user);
+    const mix = await createMix(app, user, {
+      name: 'Portrait',
+      illustration: { type: 'image', imageKey: keyOf(first) },
+    });
+    await setAvatar(user);
+    expect(imageRow(keyOf(first))).toBeDefined();
+    expect(existsSync(imagePath(user.id, keyOf(first)))).toBe(true);
+    const after = (await call(app, user, 'GET', `/api/mixes/${mix.id}`)).json() as Mix;
+    expect(after.illustration).toMatchObject({ type: 'image', url: first });
+  });
+
+  it('refuses a file that is not an image', async () => {
+    const user = await signUp(app);
+    expectError(await putAvatar(user, wavFile(1), 'audio/wav'), 415, 'unsupported_type');
+    expect((await me(user)).avatarUrl).toBeNull();
+  });
+
+  it('removes the picture and deletes its file', async () => {
+    const user = await signUp(app);
+    const url = await setAvatar(user);
+    const res = await call(app, user, 'DELETE', '/api/me/avatar');
+    expect(res.statusCode, res.body).toBe(200);
+    expect((res.json() as Me).avatarUrl).toBeNull();
+    expect((await me(user)).avatarUrl).toBeNull();
+    expect(imageRow(keyOf(url))).toBeUndefined();
+    expect(existsSync(imagePath(user.id, keyOf(url)))).toBe(false);
+  });
+
+  it('keeps an item that reused the picture showing it after the picture is removed', async () => {
+    const user = await signUp(app);
+    const url = await setAvatar(user);
+    const mix = await createMix(app, user, {
+      name: 'Portrait',
+      illustration: { type: 'image', imageKey: keyOf(url) },
+    });
+    expect((await call(app, user, 'DELETE', '/api/me/avatar')).statusCode).toBe(200);
+    expect(existsSync(imagePath(user.id, keyOf(url)))).toBe(true);
+    const after = (await call(app, user, 'GET', `/api/mixes/${mix.id}`)).json() as Mix;
+    expect(after.illustration).toMatchObject({ type: 'image', url });
+    expect((await call(app, user, 'GET', url)).statusCode).toBe(200);
+  });
+
+  it('shows the picture to other accounts, but not the private item images of its owner', async () => {
+    const owner = await signUp(app);
+    const other = await signUp(app);
+    const avatar = await setAvatar(owner);
+    const sound = await uploadSound(app, owner);
+    const body = multipart({}, { filename: 'cover', contentType: 'image/png', content: await pngFile() });
+    const uploaded = await app.inject({
+      method: 'PUT',
+      url: `/api/sounds/${sound.id}/image`,
+      payload: body.payload,
+      headers: { ...body.headers, cookie: owner.cookie },
+    });
+    expect(uploaded.statusCode, uploaded.body).toBe(204);
+    const cover = (await call(app, owner, 'GET', `/api/sounds/${sound.id}`)).json() as Sound;
+    if (cover.illustration.type !== 'image') throw new Error('expected an image');
+
+    expect((await call(app, other, 'GET', avatar)).statusCode).toBe(200);
+    expectError(await call(app, other, 'GET', cover.illustration.url), 404, 'not_found');
+  });
+
+  it("carries the owner's picture on shared items, and null for an owner without one", async () => {
+    const owner = await signUp(app);
+    const plain = await signUp(app);
+    const viewer = await signUp(app);
+    const avatar = await setAvatar(owner);
+    const sound = await publicSound(owner, 'Harp');
+    const mix = await createMix(app, owner, {
+      name: 'Court',
+      isPublic: true,
+      items: [{ soundId: sound.id }],
+    });
+    const plainSound = await publicSound(plain, 'Drum');
+
+    const library = (await call(app, viewer, 'GET', '/api/library')).json() as Library;
+    expect(library.sounds.find((s) => s.id === sound.id)?.ownerAvatarUrl).toBe(avatar);
+    expect(library.mixes.find((m) => m.id === mix.id)?.ownerAvatarUrl).toBe(avatar);
+    expect(library.sounds.find((s) => s.id === plainSound.id)?.ownerAvatarUrl).toBeNull();
+
+    expect((await call(app, viewer, 'PUT', `/api/library/sounds/${sound.id}`)).statusCode).toBe(204);
+    expect((await call(app, viewer, 'PUT', `/api/library/sounds/${plainSound.id}`)).statusCode).toBe(
+      204,
+    );
+    expect((await call(app, viewer, 'PUT', `/api/library/mixes/${mix.id}`)).statusCode).toBe(204);
+    const sounds = (await call(app, viewer, 'GET', '/api/sounds')).json() as Sound[];
+    expect(sounds.find((s) => s.id === sound.id)?.ownerAvatarUrl).toBe(avatar);
+    expect(sounds.find((s) => s.id === plainSound.id)?.ownerAvatarUrl).toBeNull();
+    const mixList = (await call(app, viewer, 'GET', '/api/mixes')).json() as Mix[];
+    expect(mixList.find((m) => m.id === mix.id)?.ownerAvatarUrl).toBe(avatar);
+  });
+
+  it("ignores Better Auth's own image field: it never makes another user's image visible", async () => {
+    const victim = await signUp(app);
+    const attacker = await signUp(app);
+    const sound = await uploadSound(app, victim);
+    const body = multipart({}, { filename: 'cover', contentType: 'image/png', content: await pngFile() });
+    const uploaded = await app.inject({
+      method: 'PUT',
+      url: `/api/sounds/${sound.id}/image`,
+      payload: body.payload,
+      headers: { ...body.headers, cookie: victim.cookie },
+    });
+    expect(uploaded.statusCode, uploaded.body).toBe(204);
+    const cover = (await call(app, victim, 'GET', `/api/sounds/${sound.id}`)).json() as Sound;
+    if (cover.illustration.type !== 'image') throw new Error('expected an image');
+    const url = cover.illustration.url;
+
+    for (const image of [keyOf(url), url]) {
+      const res = await call(app, attacker, 'POST', '/api/auth/update-user', { image });
+      expect(res.statusCode, res.body).toBe(200);
+      expect((await me(attacker)).avatarUrl).toBeNull();
+      expectError(await call(app, attacker, 'GET', url), 404, 'not_found');
+    }
   });
 });

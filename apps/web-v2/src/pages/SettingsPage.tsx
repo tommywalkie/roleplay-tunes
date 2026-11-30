@@ -1,7 +1,9 @@
 import type { Me } from '@dnd/shared';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { ImageUp, Trash2 } from 'lucide-react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError } from '../api/client';
-import { useUpdateMe } from '../api/hooks';
+import { useSetAvatar, useUpdateMe } from '../api/hooks';
+import { Avatar } from '../components/Avatar';
 import { Page } from '../components/Page';
 import { StorageMeter } from '../components/StorageMeter';
 import { Button, ErrorNote, Field, Segmented, TextInput } from '../components/ui';
@@ -21,6 +23,58 @@ function Row({ label, value }: { label: string; value: string }) {
     <div className="flex min-h-9 items-center justify-between gap-4 border-t border-line pt-2 first:border-t-0 first:pt-0">
       <dt className="text-[14px] leading-5 text-ink-2">{label}</dt>
       <dd className="text-[14px] leading-5 tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
+/**
+ * The profile picture: shown on Profile and beside what the user shares. A pick uploads at
+ * once (the server crops it square); removing it goes back to the initials.
+ */
+function AvatarForm({ me }: { me: Me }) {
+  const { t, errorText } = useI18n();
+  const avatar = useSetAvatar();
+  const input = useRef<HTMLInputElement>(null);
+
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-[13px] leading-5 text-ink-2">{t('settings.avatar')}</span>
+      <div className="flex items-center gap-4">
+        <Avatar name={me.name} url={me.avatarUrl} className="size-16 text-[22px] leading-7 text-ink" />
+        {/* Wraps rather than cuts when both buttons do not fit beside the picture. */}
+        <div className="flex min-w-0 flex-wrap gap-2">
+          <Button
+            icon={ImageUp}
+            busy={avatar.isPending}
+            onClick={() => input.current?.click()}
+          >
+            {t('settings.avatar.choose')}
+          </Button>
+          {me.avatarUrl && (
+            <Button
+              variant="ghost"
+              icon={Trash2}
+              disabled={avatar.isPending}
+              onClick={() => avatar.mutate(null)}
+            >
+              {t('settings.avatar.remove')}
+            </Button>
+          )}
+        </div>
+        <input
+          ref={input}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) avatar.mutate(file);
+          }}
+        />
+      </div>
+      <p className="text-[13px] leading-5 text-ink-3">{t('settings.avatar.hint')}</p>
+      {avatar.error && <ErrorNote>{errorText(avatar.error)}</ErrorNote>}
     </div>
   );
 }
@@ -96,6 +150,7 @@ export function SettingsPage({ me }: { me: Me }) {
         </Card>
 
         <Card title={t('settings.account')}>
+          <AvatarForm me={me} />
           <NameForm me={me} />
         </Card>
 

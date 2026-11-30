@@ -20,6 +20,7 @@ export function makeSound(over: Partial<Sound> = {}): Sound {
     access: 'owner',
     addedCount: 0,
     ownerName: 'Game master',
+    ownerAvatarUrl: null,
     audioUrl: `/api/sounds/${id}/audio`,
     mimeType: 'audio/mpeg',
     sizeBytes: 1_000_000,
@@ -56,6 +57,7 @@ export function makeMix(over: Partial<Mix> = {}): Mix {
     access: 'owner',
     addedCount: 0,
     ownerName: 'Game master',
+    ownerAvatarUrl: null,
     illustration: { type: 'none' },
     items: [],
     sceneIds: [],
@@ -103,6 +105,7 @@ export function makeMe(over: Partial<Me> = {}): Me {
     termsAcceptedAt: null,
     // Up to date, so the release notes do not open over the board under test.
     changelogUnseen: false,
+    avatarUrl: null,
     ...over,
   };
 }

@@ -16,6 +16,7 @@ import {
   directlyAddedSoundIds,
   mixColumns,
   mixVolumesOf,
+  ownerAvatars,
   ownerNames,
   prune,
   soundColumns,
@@ -77,6 +78,7 @@ export function libraryRoutes(app: FastifyInstance) {
       .orderBy(mixes.name)
       .all();
     const names = ownerNames([...soundRows, ...mixRows].map((r) => r.ownerId));
+    const avatars = ownerAvatars([...soundRows, ...mixRows].map((r) => r.ownerId));
     const usedSounds = addedSoundIds(user.id);
     const usedMixes = addedMixIds(user.id);
     const soundScenes = sceneIdsBySound(user.id);
@@ -98,6 +100,7 @@ export function libraryRoutes(app: FastifyInstance) {
         return toSound(row, {
           access,
           ownerName: names.get(row.ownerId) ?? '',
+          ownerAvatarUrl: avatars.get(row.ownerId) ?? null,
           sceneIds: soundScenes.get(row.id) ?? [],
           volume: access === 'owner' ? undefined : soundVolumes.get(row.id),
           loop: access === 'owner' ? undefined : soundLoops.get(row.id),
@@ -109,6 +112,7 @@ export function libraryRoutes(app: FastifyInstance) {
         return toMix(row, items.get(row.id) ?? [], {
           access,
           ownerName: names.get(row.ownerId) ?? '',
+          ownerAvatarUrl: avatars.get(row.ownerId) ?? null,
           sceneIds: mixScenes.get(row.id) ?? [],
           volumes: access === 'owner' ? undefined : mixVolumes.get(row.id),
           playlists: playlists.get(row.id),

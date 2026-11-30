@@ -361,6 +361,7 @@ export function adminRoutes(app: FastifyInstance) {
           lastActiveAt: users.lastActiveAt,
           termsAcceptedAt: users.termsAcceptedAt,
           changelogSeenVersion: users.changelogSeenVersion,
+          avatarKey: users.avatarKey,
           limitStorageBytes: users.limitStorageBytes,
           limitAudioFileBytes: users.limitAudioFileBytes,
           limitAudioDurationSec: users.limitAudioDurationSec,
