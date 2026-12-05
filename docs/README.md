@@ -92,6 +92,7 @@ editing it never shows the release notes again to anyone.
 | Server, auth | [`apps/server/auth.md`](apps/server/auth.md) |
 | Server, sharing | [`apps/server/sharing.md`](apps/server/sharing.md) |
 | Server, content | [`apps/server/content.md`](apps/server/content.md) |
+| Server, downloader plugins | [`apps/server/plugins.md`](apps/server/plugins.md) |
 | Package `@dnd/shared` | [`packages/shared.md`](packages/shared.md) |
 | Package `@dnd/audio-engine` | [`packages/audio-engine.md`](packages/audio-engine.md) |
 | Operations | [`ops/deployment.md`](ops/deployment.md) |

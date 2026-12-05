@@ -23,12 +23,16 @@ import { tagsRoutes } from './routes/tags.js';
 import { termsRoutes } from './routes/terms.js';
 import { changelogRoutes } from './routes/changelog.js';
 import { contactRoutes } from './routes/contact.js';
+import { downloadersRoutes } from './routes/downloaders.js';
+import { loadPlugins, stopPlugins } from './plugins/host.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
     logger: { level: config.logLevel },
     trustProxy: config.trustProxy,
     bodyLimit: 1024 * 1024,
+    // Downloader album and track ids are the plugin's own, often a provider URL or path.
+    routerOptions: { maxParamLength: 2048 },
   });
 
   // The route schemas exist to document the API in Swagger. They must not validate: Fastify's
@@ -42,6 +46,13 @@ export async function buildApp(): Promise<FastifyInstance> {
     mkdirSync(dir, { recursive: true });
   }
   promoteConfiguredAdmin();
+  // Downloader plugins, one folder each in the plugins folder: loaded here, each in its own
+  // worker, reloadable from the Admin page. A plugin that fails is listed with its reason,
+  // never fatal.
+  await loadPlugins(app.log);
+  app.addHook('onClose', async () => {
+    await stopPlugins();
+  });
 
   await app.register(helmet, {
     contentSecurityPolicy: {
@@ -146,6 +157,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   termsRoutes(app);
   changelogRoutes(app);
   contactRoutes(app);
+  downloadersRoutes(app);
 
   serveWebApp(app);
 

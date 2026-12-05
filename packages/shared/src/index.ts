@@ -792,6 +792,124 @@ export type ContactSubmission = z.infer<typeof contactSubmissionSchema>;
 export const setContactReadSchema = z.object({ read: z.boolean() }).strict();
 export type SetContactReadRequest = z.infer<typeof setContactReadSchema>;
 
+// Downloaders
+
+/** Where a plugin's code lives. */
+export interface PluginRepository {
+  type: string;
+  url: string;
+}
+
+/** A downloader plugin that loaded, as every signed-in user sees it. */
+export interface Downloader {
+  id: string;
+  name: string;
+  version: string;
+  developer: string;
+  source: string | null;
+  /** A small image for the source, or null. */
+  icon: string | null;
+  /** Where the plugin's code lives, or null. */
+  repository: PluginRepository | null;
+  /** A short, generalist line about the source, per language (`{ "en": "…", "fr": "…" }`). */
+  description: Record<string, string>;
+  /** A longer, practical guide for someone choosing a source, per language (Markdown). */
+  guide: Record<string, string>;
+  /** How long a response of each request type may be cached, in seconds. */
+  cachePolicy: Record<string, number>;
+  /** What the plugin says it offers (its manifest). */
+  features: string[];
+  /** The functions it actually exports: what the app can ask of it. */
+  functions: string[];
+}
+
+/**
+ * One entry from a downloader: an album to open, or a track to preview and download. Every
+ * field but `id`, `kind` and `title` is optional: some sources give little more than a name.
+ * `id` is the plugin's own; the server hands it back as it is.
+ */
+export interface DownloaderItem {
+  id: string;
+  kind: 'album' | 'track';
+  title: string;
+  albumId?: string;
+  album?: string;
+  artists?: string;
+  year?: string;
+  description?: string;
+  license?: string;
+  /** The page of the work at the source. */
+  url?: string;
+  movie?: string;
+  game?: string;
+  tv?: string;
+  /** A track's length, known before it is played. */
+  durationSec?: number;
+  /** The size of the file a download would save, in bytes, known before it is fetched. */
+  sizeBytes?: number;
+  /** For an album: how many tracks it holds. */
+  trackCount?: number;
+  /** The provider's cover address; a track without one takes its album's. */
+  coverUrl?: string;
+}
+
+/** A page of entries; `nextCursor` asks for the next one. */
+export interface DownloaderPage {
+  items: DownloaderItem[];
+  nextCursor?: string;
+}
+
+/** One album and a page of its tracks. */
+export interface DownloaderAlbum {
+  album: DownloaderItem;
+  tracks: DownloaderPage;
+}
+
+/** Download a track as a new sound: an optional name, and the entry as it was listed. */
+export const downloadTrackSchema = z
+  .object({
+    name: z.string().optional(),
+    track: z.record(z.string(), z.unknown()).optional(),
+  })
+  .strict();
+export type DownloadTrackRequest = z.infer<typeof downloadTrackSchema>;
+
+/** A plugin folder, as an administrator sees it. */
+export interface AdminPlugin {
+  id: string;
+  folder: string;
+  status: 'loaded' | 'failed';
+  /** Why it did not load, or its last start error. */
+  error: string | null;
+  name: string | null;
+  version: string | null;
+  developer: string | null;
+  source: string | null;
+  icon: string | null;
+  repository: PluginRepository | null;
+  description: Record<string, string>;
+  guide: Record<string, string>;
+  cachePolicy: Record<string, number>;
+  features: string[];
+  needs: string[];
+  functions: string[];
+  /** The variables the plugin reads as `ctx.env`. */
+  env: Record<string, string>;
+}
+
+/** An administrator sets a plugin's variables (the whole set at once). */
+export const setPluginEnvSchema = z
+  .object({
+    env: z
+      .record(
+        z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/, 'Letters, digits and "_" only'),
+        z.string().max(2000),
+      )
+      .refine((env) => Object.keys(env).length <= 50, 'At most 50 variables'),
+  })
+  .strict();
+export type SetPluginEnvRequest = z.infer<typeof setPluginEnvSchema>;
+
 // Errors
 
 export const ERROR_CODES = [
@@ -809,6 +927,8 @@ export const ERROR_CODES = [
   'rate_limited',
   /** The mail server refused or could not be reached: the contact message was not sent. */
   'mail_failed',
+  /** A downloader plugin failed, timed out or its provider answered with an error. */
+  'provider_error',
   'internal',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

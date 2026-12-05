@@ -179,6 +179,40 @@ export function useFittedPageSize(grid: HTMLElement | null): number {
 }
 
 /**
+ * How many rows of a vertical list fit on screen: as many whole rows as fit between the top of
+ * the list and the pinned pager (or the foot of the scrolling area), never fewer than one. A row
+ * is as tall as its first child. Measured again whenever the window, the list or its rows change
+ * size. `PAGE_SIZE` until there is a list with a row to measure.
+ *
+ * Pass the list element itself (a callback ref), so the measuring starts when it appears.
+ */
+export function useFittedRows(list: HTMLElement | null): number {
+  const [size, setSize] = useState(PAGE_SIZE);
+  useEffect(() => {
+    const main = list?.closest('main');
+    if (!list || !main || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const row = list.firstElementChild as HTMLElement | null;
+      if (!row || row.offsetHeight === 0) return;
+      const gap = parseFloat(getComputedStyle(list).rowGap) || 0;
+      const box = main.getBoundingClientRect();
+      const pager = document.querySelector<HTMLElement>('[data-pager]');
+      const bottom = pager ? Math.min(box.bottom, pager.getBoundingClientRect().top) : box.bottom;
+      // Where the list starts with the page scrolled to its top.
+      const top = list.getBoundingClientRect().top + main.scrollTop;
+      const room = bottom - top - FIT_MARGIN;
+      setSize(Math.max(1, Math.floor((room + gap) / (row.offsetHeight + gap))));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(main);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [list]);
+  return size;
+}
+
+/**
  * One page of `items` at a time. Back to the first page whenever `resetKey` changes (a new
  * search, other categories, another tab), and never past the last page when the list
  * shrinks under the reader.
@@ -317,11 +351,14 @@ export function Pagination({
   toTop = false,
   pinned = false,
   className,
+  action,
 }: {
   pages: ReturnType<typeof usePages>;
   toTop?: boolean;
   pinned?: boolean;
   className?: string;
+  /** An extra control at the end of the pager row (e.g. a "load more" button). */
+  action?: ReactNode;
 }) {
   const { t } = useI18n();
   const onChange = useCallback(
@@ -342,7 +379,7 @@ export function Pagination({
   useSwipePages(pinned && pageCount > 1, onSwipe);
   // A pinned bar holds its place even with nothing to page through, so the list below never
   // jumps as pages appear and disappear.
-  if (pageCount <= 1 && !pinned) return null;
+  if (pageCount <= 1 && !pinned && !action) return null;
   return (
     <nav
       aria-label={t('pages.label')}
@@ -377,6 +414,7 @@ export function Pagination({
         onClick={() => onChange(page + 1)}
         className={cx('disabled:opacity-40', pinned && 'max-lg:h-9')}
       />
+      {action}
     </nav>
   );
 }

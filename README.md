@@ -65,7 +65,7 @@ One image holds the server and the web app.
 
 ```bash
 docker build -t roleplay-tunes .
-docker run -d -p 3000:3000 -v ambiance-data:/data \
+docker run -d -p 3000:3000 -v ambiance-data:/data -v ./plugins:/plugins:ro \
   -e AUTH_SECRET="$(openssl rand -base64 48)" \
   -e PUBLIC_URL=https://ambiance.example.com \
   -e ADMIN_EMAIL=you@example.com \
@@ -75,6 +75,7 @@ docker run -d -p 3000:3000 -v ambiance-data:/data \
 - `AUTH_SECRET` (32 characters or more) is required. Keep the same value between restarts, or everyone is signed out.
 - `PUBLIC_URL` is the address people type, without a trailing slash. Put the container behind a reverse proxy that provides HTTPS, and set `TRUST_PROXY=true`.
 - Everything the app stores (database, audio, images) lives in the `/data` volume. Back it up.
+- The `/plugins` mount holds the downloader plugins you chose, one folder each (see `docs/apps/server/plugins.md`). Leave it out for none. Plugins that browse need `PLUGINS_BROWSER_URL`.
 - Any site, such as a self-hosted dashboard, can show or fetch the app's icons and social preview (`/favicon.svg`, `/icon-192.png`, `/og-image.png`, ...). Uploaded images stay private.
 - **Set your own `ADMIN_EMAIL` and register it right after the first start, before sharing the address.** Sign-up is public and no email is verified, so whoever registers that address first becomes the administrator. You can close sign-ups from the Admin page afterwards.
 

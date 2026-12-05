@@ -6,7 +6,9 @@ This doc is a spec: the rules below are the behavior the app promises.
 
 ## Sound editor and upload
 
-- **Upload sounds** takes several files at once and reports a result per file.
+- **Upload sounds** takes several files at once and reports a result per file. Each uploaded
+  sound can be edited right away from that summary: its editor opens over it, and closing the
+  editor comes back to the summary, which shows the sound's current name.
 - **Sound editor**: name, illustration, play mode, volume, wait bounds, volume variation and
   scenes.
 - **More details** (a folding section): where a sound is from — artists, year, movie, game, tv,

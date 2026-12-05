@@ -45,6 +45,35 @@ The mode (`off`, `local` for the Admin page's messages, or `smtp` to email them 
 mail server) is read at start, so a restart applies a change with no rebuild. The settings are in
 `.env.example`; see [`../apps/server/content.md`](../apps/server/content.md).
 
+## Downloader plugins
+
+Each server chooses its own downloader plugins: one folder per plugin in the plugins folder
+(`plugins/` at the repository root, gitignored; `/plugins` in the image, to mount as a volume,
+read-only is fine). They are read at start, and again from the Admin page's reload, with no
+restart. What a plugin folder holds and how it runs is in
+[`../apps/server/plugins.md`](../apps/server/plugins.md).
+
+A plugin that does not load is listed on the Admin page with its reason and the server runs on
+without it. The administrator who installs a plugin trusts its code: it runs inside the server's
+process, in a thread of its own.
+
+Plugins that browse need a browser. The image ships none: point `PLUGINS_BROWSER_URL` at one
+reachable over CDP (a Chromium in its own container, for instance). Locally, leave it empty and
+install Playwright's Chromium once (`npx playwright install chromium`, from `apps/server`); it is
+started when a plugin browses and closed after a minute of idling. Without a browser, a plugin that
+needs one is listed as not loaded.
+
+## Cache
+
+The server has one cache. For now it holds what plugins return (entries, albums, tracks) and their
+covers, never the pages these were read from, so browsing the same lists again is fast and spends
+none of a plugin's rate limit. By
+default it lives in the server's memory and is emptied at restart; `CACHE_MODE=redis` keeps it in
+any store speaking the Redis protocol (Redis, Valkey, Kvrocks, Garnet) at `CACHE_STORE_URL`, which
+also keeps it across restarts. If that store is down, everything keeps working, uncached. How long a
+plugin's answer is kept comes from its manifest, or `CACHE_TTL_SEC`. The settings are in
+`.env.example`.
+
 ## Licensing
 
 The repo is Apache-2.0 (`LICENSE` at the root). The production build keeps third-party `@license`

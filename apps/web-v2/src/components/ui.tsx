@@ -82,12 +82,19 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Accessible name; icon-only buttons always have one. */
   label: string;
   variant?: keyof typeof BUTTON_VARIANTS;
+  /**
+   * Spins a loader in the icon's place. The button itself never moves: a rotating button
+   * would take its hover and focus ring along with it. Unlike `Button`, this does not
+   * disable anything — cancelling a load is a legitimate click.
+   */
+  busy?: boolean;
 }
 
 export function IconButton({
   icon,
   label,
   variant = 'ghost',
+  busy,
   className,
   type = 'button',
   ...rest
@@ -100,7 +107,7 @@ export function IconButton({
       className={cx(BUTTON_BASE, BUTTON_VARIANTS[variant], 'size-11', className)}
       {...rest}
     >
-      <Icon icon={icon} />
+      {busy ? <Icon icon={LoaderCircle} className="animate-spin" /> : <Icon icon={icon} />}
     </button>
   );
 }

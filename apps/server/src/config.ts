@@ -43,6 +43,33 @@ const envSchema = z.object({
   WEB_DIST: z.string().optional(),
   /** Folder of the built icon sets. Defaults to the web app's `icons` folder. */
   ICONS_DIR: z.string().optional(),
+  /**
+   * Folder of downloader plugins, one sub-folder each, loaded at server start. Gitignored: the
+   * host brings its own. Defaults to `plugins/` at the repository root.
+   */
+  PLUGINS_DIR: z.string().optional(),
+  /** Abort one network request made for a plugin after this many milliseconds. */
+  PLUGIN_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30000),
+  /** Give up on one plugin call (and restart its worker if it is stuck) after this long. */
+  PLUGIN_CALL_TIMEOUT_MS: z.coerce.number().int().min(1000).default(120000),
+  /**
+   * A browser to connect to for plugins that browse (a CDP address such as
+   * `ws://browser:9222`). Empty: a local Playwright Chromium is launched when one is needed.
+   */
+  PLUGINS_BROWSER_URL: z.url().optional().or(z.literal('').transform(() => undefined)),
+  /**
+   * The server's cache. `node-cache` (the default): in-process, gone with the process. `redis`:
+   * an external store reached over the Redis protocol (Redis, Valkey, KVRocks). See CACHE_STORE_URL.
+   */
+  CACHE_MODE: z.enum(['node-cache', 'redis']).optional(),
+  /** Where the external store lives (`redis://` or `rediss://`). Required in `redis` mode. */
+  CACHE_STORE_URL: z.string().trim().optional(),
+  /** Namespace every cache key carries, so one store can be shared between applications. */
+  CACHE_KEY_PREFIX: z.string().default('discover:'),
+  /** Default TTL, in seconds, when nothing more specific sets one (such as a manifest's cachePolicy). 0 disables caching. */
+  CACHE_TTL_SEC: z.coerce.number().int().min(0).default(3600),
+  /** In-process store only: the most keys kept before the oldest are evicted. */
+  CACHE_MAX_KEYS: z.coerce.number().int().min(1).default(10000),
   /** Set when running behind a reverse proxy, so client addresses are read correctly. */
   TRUST_PROXY: bool(false),
   RATE_LIMIT: bool(true),
@@ -87,6 +114,16 @@ export interface Config {
   adminEmail: string;
   webDist: string | undefined;
   iconsDir: string;
+  /** Folder the downloader plugins are read from. */
+  pluginsDir: string;
+  /** Timeout of one network request made for a plugin, in milliseconds. */
+  pluginRequestTimeoutMs: number;
+  /** Timeout of one plugin call, in milliseconds. */
+  pluginCallTimeoutMs: number;
+  /** CDP address of a browser to connect to, or undefined to launch a local one. */
+  pluginsBrowserUrl: string | undefined;
+  /** The server's cache (used by the downloader plugins' requests, among others). */
+  cache: CacheSettings;
   trustProxy: boolean;
   rateLimit: boolean;
   logLevel: string;
@@ -94,6 +131,18 @@ export interface Config {
   contactFormMode: 'off' | 'local' | 'smtp';
   /** Where and how `smtp` mode sends the messages. Null in any other mode. */
   smtp: SmtpSettings | null;
+}
+
+export interface CacheSettings {
+  mode: 'node-cache' | 'redis';
+  /** Set only in `redis` mode. */
+  storeUrl: string | undefined;
+  /** The namespace every cache key carries. */
+  keyPrefix: string;
+  /** Default TTL, in seconds; a manifest's cachePolicy overrides it per request type. */
+  ttlSec: number;
+  /** In-process store only: the most keys kept before the oldest are evicted. */
+  maxKeys: number;
 }
 
 export interface SmtpSettings {
@@ -164,6 +213,11 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     };
   }
 
+  const cacheMode: 'node-cache' | 'redis' = env.CACHE_MODE === 'redis' ? 'redis' : 'node-cache';
+  if (cacheMode === 'redis' && !env.CACHE_STORE_URL) {
+    throw new Error('Invalid server settings:\n  CACHE_STORE_URL: required when CACHE_MODE=redis');
+  }
+
   const dataDir = resolve(env.DATA_DIR);
   const webDist = env.WEB_DIST ? resolve(env.WEB_DIST) : undefined;
   return {
@@ -189,6 +243,22 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
       : webDist
         ? resolve(webDist, 'icons')
         : resolve('../web-v2/public/icons'),
+    // Tests never pick up the real plugins: their default is a folder of their own data.
+    pluginsDir: env.PLUGINS_DIR
+      ? resolve(env.PLUGINS_DIR)
+      : isTest
+        ? resolve(dataDir, 'plugins')
+        : resolve('../../plugins'),
+    pluginRequestTimeoutMs: env.PLUGIN_REQUEST_TIMEOUT_MS,
+    pluginCallTimeoutMs: env.PLUGIN_CALL_TIMEOUT_MS,
+    pluginsBrowserUrl: env.PLUGINS_BROWSER_URL || undefined,
+    cache: {
+      mode: cacheMode,
+      storeUrl: env.CACHE_STORE_URL || undefined,
+      keyPrefix: env.CACHE_KEY_PREFIX,
+      ttlSec: env.CACHE_TTL_SEC,
+      maxKeys: env.CACHE_MAX_KEYS,
+    },
     trustProxy: env.TRUST_PROXY,
     rateLimit: isTest ? source.RATE_LIMIT === 'true' : env.RATE_LIMIT,
     logLevel: env.LOG_LEVEL ?? (isTest ? 'silent' : 'info'),

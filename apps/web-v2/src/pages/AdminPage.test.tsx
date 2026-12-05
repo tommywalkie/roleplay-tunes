@@ -1,4 +1,4 @@
-import type { ContactMessage } from '@dnd/shared';
+import type { AdminPlugin, ContactMessage } from '@dnd/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -90,7 +90,50 @@ const messages: ContactMessage[] = [
   },
 ];
 
+const plugins: AdminPlugin[] = [
+  {
+    id: 'archive',
+    folder: 'archive',
+    status: 'loaded',
+    error: null,
+    name: 'Sound Archive',
+    version: '1.2.0',
+    developer: 'Archivist',
+    source: null,
+    icon: null,
+    repository: null,
+    description: {},
+    guide: {},
+    cachePolicy: {},
+    features: ['latest'],
+    needs: ['fetch'],
+    functions: ['latest', 'download'],
+    env: { TOKEN: 'abc' },
+  },
+  {
+    id: 'broken',
+    folder: 'broken-folder',
+    status: 'failed',
+    error: 'manifest.json is missing',
+    name: null,
+    version: null,
+    developer: null,
+    source: null,
+    icon: null,
+    repository: null,
+    description: {},
+    guide: {},
+    cachePolicy: {},
+    features: [],
+    needs: [],
+    functions: [],
+    env: {},
+  },
+];
+
 const routes = (): Record<string, () => Response> => ({
+  '/api/admin/plugins': () => json(200, { plugins }),
+  '/api/admin/plugins/archive/env': empty,
   '/api/admin/settings': () => json(200, { signupsOpen: false, defaults: makeMe().limits }),
   '/api/admin/usage': () =>
     json(200, {
@@ -180,7 +223,8 @@ describe('AdminPage', () => {
     const image = await screen.findByLabelText('Largest image, MB');
     await user.clear(image);
     await user.type(image, '10');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    // The plugins card has a Save of its own: this one is the defaults form's.
+    await user.click(within(image.closest('form')!).getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(calls).toContainEqual(
         expect.objectContaining({
@@ -322,5 +366,87 @@ describe('AdminPage', () => {
         expect.objectContaining({ url: '/api/admin/contact/c1', method: 'DELETE' }),
       ),
     );
+  });
+});
+
+describe('AdminPage plugins', () => {
+  /** The list row of a plugin, found by the name it shows. */
+  const pluginRow = async (name: string) => within((await screen.findByText(name)).closest('li')!);
+
+  it('lists loaded plugins, and failed folders with the reason', async () => {
+    stubFetch(routes());
+    renderAdmin();
+    const archive = await pluginRow('Sound Archive');
+    expect(archive.getByText('1.2.0 · Archivist')).toBeInTheDocument();
+    expect(archive.getByText('Loaded')).toBeInTheDocument();
+    const broken = await pluginRow('broken-folder');
+    expect(broken.getByText('Not loaded: manifest.json is missing')).toBeInTheDocument();
+    expect(broken.queryByText('Loaded')).not.toBeInTheDocument();
+  });
+
+  it('says so when the plugins folder holds nothing', async () => {
+    stubFetch({ ...routes(), '/api/admin/plugins': () => json(200, { plugins: [] }) });
+    renderAdmin();
+    expect(await screen.findByText('No plugin folder found')).toBeInTheDocument();
+  });
+
+  it('saves the variables with a PUT, dropping rows without a name', async () => {
+    const calls = stubFetch(routes());
+    const user = renderAdmin();
+    const archive = await pluginRow('Sound Archive');
+    const values = archive.getAllByRole('textbox', { name: 'Value' });
+    expect(archive.getAllByRole('textbox', { name: 'Name' })[0]).toHaveValue('TOKEN');
+    await user.clear(values[0]);
+    await user.type(values[0], 'changed');
+
+    await user.click(archive.getByRole('button', { name: 'Add a variable' }));
+    await user.click(archive.getByRole('button', { name: 'Add a variable' }));
+    const names = archive.getAllByRole('textbox', { name: 'Name' });
+    const allValues = archive.getAllByRole('textbox', { name: 'Value' });
+    expect(names).toHaveLength(3);
+    await user.type(names[1], '  REGION ');
+    await user.type(allValues[1], 'eu');
+    // The third row keeps an empty name: it is not sent.
+    await user.type(allValues[2], 'orphan value');
+
+    await user.click(archive.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        url: '/api/admin/plugins/archive/env',
+        method: 'PUT',
+        body: { env: { TOKEN: 'changed', REGION: 'eu' } },
+      }),
+    );
+    expect(await archive.findByText('Saved')).toBeInTheDocument();
+  });
+
+  it('removes a variable before saving', async () => {
+    const calls = stubFetch(routes());
+    const user = renderAdmin();
+    const archive = await pluginRow('Sound Archive');
+    await user.click(archive.getByRole('button', { name: 'Remove TOKEN' }));
+    expect(archive.getByText('No variables')).toBeInTheDocument();
+    await user.click(archive.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(calls).toContainEqual({ url: '/api/admin/plugins/archive/env', method: 'PUT', body: { env: {} } }),
+    );
+  });
+
+  it('reloads the plugins with a POST and shows the fresh list', async () => {
+    const fresh: AdminPlugin = { ...plugins[0], id: 'fresh', folder: 'fresh', name: 'Fresh Source', env: {} };
+    const calls = stubFetch({
+      ...routes(),
+      '/api/admin/plugins/reload': () => json(200, { plugins: [fresh] }),
+    });
+    const user = renderAdmin();
+    await pluginRow('Sound Archive');
+    await user.click(screen.getByRole('button', { name: 'Reload plugins' }));
+    await waitFor(() =>
+      expect(calls).toContainEqual(
+        expect.objectContaining({ url: '/api/admin/plugins/reload', method: 'POST' }),
+      ),
+    );
+    expect(await screen.findByText('Fresh Source')).toBeInTheDocument();
+    expect(screen.queryByText('Sound Archive')).not.toBeInTheDocument();
   });
 });

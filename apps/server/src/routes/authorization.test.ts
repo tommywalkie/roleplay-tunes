@@ -114,6 +114,15 @@ const PROTECTED: RouteCase[] = [
   { method: 'PATCH', route: '/api/categories/:id', resource: 'category', body: { name: 'Hijacked' } },
   { method: 'DELETE', route: '/api/categories/:id', resource: 'category' },
   { method: 'POST', route: '/api/terms/accept' },
+  { method: 'GET', route: '/api/downloaders' },
+  { method: 'GET', route: '/api/downloaders/:id/latest' },
+  { method: 'GET', route: '/api/downloaders/:id/search' },
+  { method: 'GET', route: '/api/downloaders/:id/albums' },
+  { method: 'GET', route: '/api/downloaders/:id/albums/:albumId' },
+  { method: 'GET', route: '/api/downloaders/:id/tracks/:trackId' },
+  { method: 'GET', route: '/api/downloaders/:id/tracks/:trackId/preview' },
+  { method: 'GET', route: '/api/downloaders/:id/cover' },
+  { method: 'POST', route: '/api/downloaders/:id/tracks/:trackId/download', body: { track: {} } },
 ];
 
 // Admin routes - they have their own test below since they need different resource handling
@@ -134,6 +143,9 @@ const ADMIN_ROUTES: RouteCase[] = [
   { method: 'GET', route: '/api/admin/contact' },
   { method: 'PATCH', route: '/api/admin/contact/:id/read', body: { read: true } },
   { method: 'DELETE', route: '/api/admin/contact/:id' },
+  { method: 'GET', route: '/api/admin/plugins' },
+  { method: 'PUT', route: '/api/admin/plugins/:id/env', body: { env: {} } },
+  { method: 'POST', route: '/api/admin/plugins/reload' },
 ];
 
 // The rules are read before anyone has an account, so the locale route is public. The

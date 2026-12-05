@@ -1,0 +1,119 @@
+# Server — downloader plugins
+
+Downloader plugins bring sounds in from other sites. Each server's administrators choose and
+install their own; the server ships none. The plugin system is a **proxy and nothing else**: it
+knows no provider, has no per-site behavior, and only runs the functions a plugin exports, doing
+what the plugin asks through `ctx` within the plugin's rate limits.
+
+## A plugin folder
+
+One folder per plugin in the plugins folder (see [`../../ops/deployment.md`](../../ops/deployment.md)),
+holding at least a `manifest.json` and the entry file it names. The folder is self-contained:
+anything else the entry needs lives in it.
+
+```jsonc
+{
+  "id": "internet-archive",          // optional: the folder name otherwise
+  "name": "Internet Archive",
+  "version": "1.0.0",
+  "pluginApi": 1,                    // plugin system version
+  "developer": "…",
+  "source": "https://…",             // optional
+  "icon": "https://…/favicon.ico",   // optional: a small image shown beside the name
+  "repository": { "type": "git", "url": "https://…" },        // optional: the plugin's code
+  "description": { "en": "…", "fr": "…" },                    // optional: one short line per language
+  "guide": { "en": "…", "fr": "…" },                          // optional: a longer guide per language (Markdown)
+  "cachePolicy": { "fetch": 3600, "browse": 600, "cover": 86400 }, // optional: seconds, per type
+  "features": ["latest", "search", "albums", "albumCover", "trackCover", "preview", "metadata", "download"],
+  "metadataFields": ["license", "artists", "year", "album", "description", "url"],
+  "needs": ["fetch"],                // "fetch", "browse"
+  "entry": { "kind": "mjs", "path": "index.mjs" },
+  "rateLimits": {                    // per request type: at most `max` per `windowSeconds`
+    "fetch": { "max": 30, "windowSeconds": 60 },
+    "download": { "max": 10, "windowSeconds": 60 }
+  }
+}
+```
+
+- `features` and `metadataFields` describe the plugin to people. What the app can ask of it is
+  decided by the functions its entry actually exports.
+- `entry.kind` may be `mjs`, `wasm` or `cli`; this server runs `mjs` only, and lists the others as
+  not supported yet.
+- Rate limit types: `fetch` and `browse` (the plugin's own requests through `ctx`), and
+  `preview`, `download` and `cover` (the server fetching what a plugin points to). A request over
+  the limit waits its turn; it never fails because of the limit. A type with no limit is not held.
+- `description` is a short, general line about the source; `guide` tells someone choosing a source
+  what they will find there, the quality to expect and any warning (loud sounds, …).
+- `cachePolicy` sets, in seconds, how long things are cached (`0`: never). What `latest`,
+  `search`, `listAlbums`, `getAlbum` and `getTrack` return is kept for the shortest of `fetch` and
+  `browse`; covers for `cover`. A type it does not name uses the server's default (see
+  [`../../ops/deployment.md`](../../ops/deployment.md)). A cached answer runs no plugin code and
+  makes no request, so it never counts toward the rate limits.
+- Only those results and covers (images only) are cached. The raw answers of `ctx.fetch`,
+  `ctx.browse` and `ctx.browseText` never are: no page is ever stored. Audio is never cached
+  either: a preview is streamed, and a download becomes the user's own upload.
+
+## The entry module
+
+An ES module whose default export is an object of functions, after Rollup's plugin convention.
+Every function is called as `(ctx, args)`; each one is optional, and one that is missing simply is
+not offered.
+
+| Function | `args` | Answers |
+| --- | --- | --- |
+| `latest` | `{ cursor? }` | a page of entries |
+| `search` | `{ query, cursor? }` | a page of entries |
+| `listAlbums` | `{ query?, cursor? }` | a page of albums |
+| `getAlbum` | `{ albumId, cursor? }` | `{ album, tracks }`, tracks being a page |
+| `getTrack` | `{ trackId }` | one track with all the details known |
+| `preview` | `{ trackId }` | an audio source |
+| `download` | `{ trackId }` | an audio source |
+| `cover` | `{ url }` | an image source, for covers the app cannot load straight from the site |
+
+- **A page** is `{ items, nextCursor? }` (a bare array is a page with no next one). The cursor is
+  the plugin's own, handed back as it was given.
+- **An entry** has an `id` (the plugin's own, any string), a `title`, a `kind` (`album` or
+  `track`, `track` by default) and any of: `albumId`, `album`, `artists`, `year`, `description`,
+  `license`, `url` (the work's page), `movie`, `game`, `tv`, `durationSec`, `sizeBytes`,
+  `trackCount`, `coverUrl`. Entries without an id or a title are dropped; unknown fields are
+  ignored.
+- `durationSec` and `sizeBytes` tell a track's length and the size of the file a download saves
+  before it is played or fetched, so a user can see whether it fits their limits. They are shown
+  while browsing and never saved as sound details. A plugin that gives them lists `duration` and
+  `size` in its `features`.
+- When `getTrack` completes a listed track, its details win, but the title stays the one listed.
+- In an album, a track without a cover, artists, year or license takes the album's.
+- **A source** is `{ url, init?, filename? }` — the server fetches it, `init` carrying the
+  headers or method the site needs — or the bytes, `{ data, mimeType?, filename? }`. A `Response`
+  (such as what `ctx.fetch` or `ctx.browse` returned) is accepted as bytes too. With a URL, a
+  preview passes the listener's `Range` on, so seeking works.
+
+## `ctx`
+
+| Member | What it does |
+| --- | --- |
+| `ctx.fetch(url, init?)` | an HTTP request made by the server, `init` as in `fetch` (headers, method, body) → `Response` |
+| `ctx.fetchText(url, init?)` | the same, as text; anything but a 2xx throws |
+| `ctx.browse(url, options?)` | a request made through a real browser (its cookies, its fingerprint) → `Response` |
+| `ctx.browseText(url, options?)` | a page opened in the browser, as its HTML once loaded |
+| `ctx.env` | the variables an administrator set for this plugin on the Admin page |
+| `ctx.log(...)` | a line in the server log, under the plugin's id |
+
+The plugin's global `fetch` is `ctx.fetch` too, so a plugin calling `fetch` directly is still
+rate limited. User agent, referer and any header a site expects are the plugin's to pass.
+
+## How plugins run
+
+- Plugins are read at server start, and again when an administrator reloads them.
+- Each plugin runs in **its own worker thread**, with a memory cap. Nothing a plugin does can stop
+  the server:
+  - a folder that does not load (no or invalid manifest, unsupported version or entry kind,
+    missing entry, an import that throws or never ends, a browser it needs and does not have, an
+    id already taken) is listed as not loaded, with the reason;
+  - a call that throws, or a provider that answers with an error, fails that request only;
+  - a call has a time limit; a plugin stuck in its own code past it is stopped, and started again
+    on the next call. Time spent waiting on the server (rate limits, network) does not count as
+    stuck.
+- A plugin's variables are read at every call: saving them on the Admin page applies at once.
+- The administrator who installs a plugin trusts its code: a worker thread keeps a plugin from
+  stopping the server, not from reaching what the server can.

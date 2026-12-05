@@ -1,6 +1,6 @@
 {
   "name": "@dnd/server",
-  "version": "1.0.14",
+  "version": "1.0.15",
   "private": true,
   "license": "Apache-2.0",
   "author": "Tom Bazarnik",
@@ -29,9 +29,12 @@
     "better-sqlite3": "^13.0.3",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.5",
+    "ioredis": "^6.1.0",
     "marked": "^18.2.1",
     "music-metadata": "^12.5.0",
+    "node-cache": "^5.1.2",
     "nodemailer": "^10.6.1",
+    "playwright": "^1.65.1",
     "sanitize-html": "^2.18.2",
     "sharp": "^0.35.5",
     "zod": "^4.6.5"

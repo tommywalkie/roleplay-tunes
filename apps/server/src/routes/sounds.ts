@@ -20,7 +20,7 @@ import { assertOwnCategories, setTags, tagsOf, tagsOfMany } from '../tags.js';
 import { taggedBody, taggedResponse } from './tags.js';
 import { requireUser } from '../auth.js';
 import { db } from '../db/index.js';
-import { scenes, soundLoops, soundVolumes, sounds } from '../db/schema.js';
+import { images, scenes, soundLoops, soundVolumes, sounds } from '../db/schema.js';
 import { AppError, forbidden, invalid, notFound, parse } from '../errors.js';
 import { illustrationValues, toIllustration } from '../illustrations.js';
 import { effectiveLimits, storageUsed } from '../settings.js';
@@ -37,13 +37,33 @@ import {
   type CountedSound,
   type LoopFields,
 } from '../sharing.js';
-import { audioPath, detectAudioType, receiveUpload, removeFile, storeAudio } from '../storage.js';
+import {
+  audioPath,
+  detectAudioType,
+  receiveUpload,
+  removeFile,
+  storeAudio,
+  type TempFile,
+} from '../storage.js';
 import { assertOwned, sceneIdsBySound, setSoundScenes } from './common.js';
 
 type SoundRow = typeof sounds.$inferSelect;
 
 /** Files this short default to One-shot at upload, longer ones to Loop. */
 const ONESHOT_MAX_SEC = 10;
+
+/** The detail fields a sound may be created with, beyond its name. */
+export const SOUND_DETAIL_KEYS = [
+  'description',
+  'license',
+  'artists',
+  'year',
+  'movie',
+  'game',
+  'tv',
+  'album',
+  'url',
+] as const;
 /** Response shape of one sound, for the API documentation and the serializer. */
 export const soundResponse = {
   type: 'object',
@@ -178,6 +198,96 @@ function nameFromFilename(filename: string): string {
     .trim()
     .slice(0, 100);
   return nameSchema.safeParse(base).success ? base : 'Sound';
+}
+
+/**
+ * Creates a sound row from a file already received into a temp path, enforcing the very same
+ * rules as an upload: the container is sniffed from the bytes (never trusted from a header),
+ * the duration measured, the size checked against the owner's storage. The caller owns the
+ * temp file: it is moved into place on success, and left for the caller to remove on failure.
+ *
+ * `meta` fills the sound's details at creation, and `image` is an image already stored for this
+ * user (its row is inserted here, with the sound); the caller removes that file on failure.
+ */
+export async function createSoundFromTemp(
+  user: Awaited<ReturnType<typeof requireUser>>,
+  temp: TempFile,
+  name: string,
+  options: {
+    mode?: PlayMode;
+    sceneIds?: string[];
+    meta?: Partial<Pick<SoundRow, (typeof SOUND_DETAIL_KEYS)[number]>>;
+    image?: { key: string; bytes: number };
+  } = {},
+): Promise<Sound> {
+  const limits = effectiveLimits(user);
+  const type = detectAudioType(temp.head);
+  const durationSec = type ? await measureDuration(temp.path) : null;
+  if (!type || durationSec === null) {
+    throw new AppError(
+      415,
+      'unsupported_type',
+      'Not a readable audio file. Accepted: MP3, M4A, AAC, OGG, WAV, FLAC, WebM',
+    );
+  }
+  if (durationSec > limits.audioDurationSec) {
+    throw new AppError(
+      400,
+      'duration_too_long',
+      `Audio is longer than ${limits.audioDurationSec} seconds`,
+    );
+  }
+  if (storageUsed(user.id) + temp.sizeBytes > limits.storageBytes) {
+    throw new AppError(400, 'quota_exceeded', 'Storage limit reached');
+  }
+
+  const fileKey = await storeAudio(temp, user.id, type.ext);
+  const defaultMode: PlayMode =
+    options.mode ?? (durationSec <= ONESHOT_MAX_SEC ? 'oneshot' : 'loop');
+  const now = new Date();
+  let row: SoundRow;
+  try {
+    row = db.transaction(() => {
+      if (options.image) {
+        db.insert(images)
+          .values({ key: options.image.key, ownerId: user.id, bytes: options.image.bytes, createdAt: now })
+          .run();
+      }
+      const inserted = db
+        .insert(sounds)
+        .values({
+          id: randomUUID(),
+          ownerId: user.id,
+          name,
+          ...options.meta,
+          fileKey,
+          mimeType: type.mime,
+          sizeBytes: temp.sizeBytes,
+          durationSec,
+          defaultMode,
+          defaultVolume: DEFAULT_VOLUME,
+          intervalMinSec: DEFAULT_INTERVAL_MIN_SEC,
+          intervalMaxSec: DEFAULT_INTERVAL_MAX_SEC,
+          ...(options.image
+            ? {
+                illustrationType: 'image' as const,
+                imageKey: options.image.key,
+                imageBytes: options.image.bytes,
+              }
+            : {}),
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning()
+        .get();
+      if (options.sceneIds) setSoundScenes(inserted.id, options.sceneIds);
+      return inserted;
+    });
+  } catch (error) {
+    await removeFile(audioPath(fileKey));
+    throw error;
+  }
+  return soundFor(user.id, { ...row, addedCount: 0 }, 'owner');
 }
 
 /** Duration in seconds measured from the file itself, or null if it is not readable audio. */
@@ -319,60 +429,13 @@ export function soundsRoutes(app: FastifyInstance) {
         });
         if (fields.sceneIds) assertOwned(scenes, user.id, fields.sceneIds, 'sceneIds');
 
-        const type = detectAudioType(temp.head);
-        const durationSec = type ? await measureDuration(temp.path) : null;
-        if (!type || durationSec === null) {
-          throw new AppError(
-            415,
-            'unsupported_type',
-            'Not a readable audio file. Accepted: MP3, M4A, AAC, OGG, WAV, FLAC, WebM',
-          );
-        }
-        if (durationSec > limits.audioDurationSec) {
-          throw new AppError(
-            400,
-            'duration_too_long',
-            `Audio is longer than ${limits.audioDurationSec} seconds`,
-          );
-        }
-        if (storageUsed(user.id) + temp.sizeBytes > limits.storageBytes) {
-          throw new AppError(400, 'quota_exceeded', 'Storage limit reached');
-        }
-
-        const fileKey = await storeAudio(temp, user.id, type.ext);
-        const defaultMode: PlayMode =
-          fields.defaultMode ?? (durationSec <= ONESHOT_MAX_SEC ? 'oneshot' : 'loop');
-        const now = new Date();
-        let row: SoundRow;
-        try {
-          row = db.transaction(() => {
-            const inserted = db
-              .insert(sounds)
-              .values({
-                id: randomUUID(),
-                ownerId: user.id,
-                name: fields.name ?? nameFromFilename(part.filename),
-                fileKey,
-                mimeType: type.mime,
-                sizeBytes: temp.sizeBytes,
-                durationSec,
-                defaultMode,
-                defaultVolume: DEFAULT_VOLUME,
-                intervalMinSec: DEFAULT_INTERVAL_MIN_SEC,
-                intervalMaxSec: DEFAULT_INTERVAL_MAX_SEC,
-                createdAt: now,
-                updatedAt: now,
-              })
-              .returning()
-              .get();
-            if (fields.sceneIds) setSoundScenes(inserted.id, fields.sceneIds);
-            return inserted;
-          });
-        } catch (error) {
-          await removeFile(audioPath(fileKey));
-          throw error;
-        }
-        return reply.code(201).send(soundFor(user.id, { ...row, addedCount: 0 }, 'owner'));
+        const sound = await createSoundFromTemp(
+          user,
+          temp,
+          fields.name ?? nameFromFilename(part.filename),
+          { mode: fields.defaultMode, sceneIds: fields.sceneIds },
+        );
+        return reply.code(201).send(sound);
       } finally {
         // Already moved on success; this only cleans up after a rejection.
         await removeFile(temp.path);

@@ -10,6 +10,7 @@ import { RemoveSoundDialog, soundUsage } from '../components/RemoveSoundDialog';
 import { sorted, type Sort } from '../components/Sort';
 import { FALLBACK_ICONS } from '../components/kinds';
 import { CategoryFilter, inCategories } from '../components/Categories';
+import { Discover } from '../components/Discover';
 import {
   matches,
   NoMatch,
@@ -22,7 +23,10 @@ import {
 import { Button, EmptyState, Segmented, cx } from '../components/ui';
 import { useI18n } from '../i18n';
 
-type Tab = 'sounds' | 'mixes';
+type Tab = 'sounds' | 'mixes' | 'discover';
+
+/** The Discover tab browses the server's downloader plugins: still in progress, so it shows in development builds only. */
+const SHOW_DISCOVER = import.meta.env.DEV;
 
 /** Every public sound and mix: listen first, then add what you like to your own library. */
 export function LibraryPage() {
@@ -87,11 +91,31 @@ export function LibraryPage() {
       title={t('library.title')}
       description={t('library.description')}
       meta={library.data ? String(sounds.length + mixes.length) : undefined}
-      search={{ value: query, onChange: setQuery }}
-      filters={<CategoryFilter value={categoryIds} onChange={setCategoryIds} />}
-      sort={{ value: sort, onChange: setSort }}
-      bar={<Pagination pages={pages} toTop pinned />}
+      {...(tab === 'discover'
+        ? {}
+        : {
+            search: { value: query, onChange: setQuery },
+            filters: <CategoryFilter value={categoryIds} onChange={setCategoryIds} />,
+            sort: { value: sort, onChange: setSort },
+            bar: <Pagination pages={pages} toTop pinned />,
+          })}
     >
+      <div className="max-w-[360px]">
+        <Segmented
+          label={t('library.title')}
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'sounds', label: tn('count.sounds', shownSounds.length) },
+            { value: 'mixes', label: tn('count.mixes', shownMixes.length) },
+            ...(SHOW_DISCOVER ? [{ value: 'discover' as const, label: t('discover.title') }] : []),
+          ]}
+        />
+      </div>
+
+      {SHOW_DISCOVER && tab === 'discover' ? (
+        <Discover />
+      ) : (
       <QueryGate
         loading={library.isLoading}
         error={library.error}
@@ -105,17 +129,6 @@ export function LibraryPage() {
           />
         ) : (
           <div className="flex max-w-[1040px] flex-col gap-4 pb-16 lg:pb-0">
-            <div className="max-w-[360px]">
-              <Segmented
-                label={t('library.title')}
-                value={tab}
-                onChange={setTab}
-                options={[
-                  { value: 'sounds', label: tn('count.sounds', shownSounds.length) },
-                  { value: 'mixes', label: tn('count.mixes', shownMixes.length) },
-                ]}
-              />
-            </div>
             {tab === 'sounds' ? (
               sounds.length === 0 ? (
                 <EmptyState
@@ -182,6 +195,7 @@ export function LibraryPage() {
           </div>
         )}
       </QueryGate>
+      )}
 
       {adding && (
         <AddMixDialog mix={adding} byId={byId} heldIds={heldIds} onClose={() => setAdding(null)} />

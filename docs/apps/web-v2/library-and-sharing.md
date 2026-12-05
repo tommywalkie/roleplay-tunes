@@ -38,6 +38,27 @@ everywhere ("Added by N game masters") as a bookmark and its number. Nobody adds
 so the count is only ever other accounts; at zero the mark is greyed on a library row and hidden
 on a tile. Unpublishing takes the item out of every library.
 
+## Discover
+
+The Library page's third tab browses the **downloader plugins** the host installed on the server:
+pick a source, see what it added last or its albums, search it, open an album, preview a track,
+and save it. The tab only offers what the plugin exports, so a sounds-only source simply has no
+album view, and a source with no previews shows no play button. Long listings show more on demand.
+A track's length and file size show under its title when the source gives them, so the user can
+tell before playing or saving it whether it fits their limits.
+
+Saving a track is the same as the user uploading it themself: a normal sound of theirs, with the
+same checks and storage limit, filled with the details the source gives (license, artists, year,
+album, description, link) and its cover — a track without one takes its album's. Before it
+starts, a dialog shows what will be saved: name, cover, length and size, details, license and
+description, with the source's fuller details when the plugin has them (the name stays the one
+listed). Confirming closes it and the download
+carries on in the background; several can run at once, and each says when it lands or fails.
+
+Previews play through the server. Covers load straight from the source, or through the server for
+a plugin that serves its own. The server paces each source, so a preview or a save can take a few
+seconds to start.
+
 ## Illustrations
 
 An item shows no illustration, an icon, or an uploaded image. A client sends an icon by its id;

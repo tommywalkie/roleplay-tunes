@@ -31,6 +31,11 @@ Administrators only: server disk use, the sign-up toggle, default limits, and a 
 search. Per user: role, access, own limits, a password reset link, and delete. Contact messages,
 when the server keeps them, are listed here (read/unread, delete).
 
+The plugins card lists every folder of the plugins folder: name, version and developer, and
+whether it loaded or why not. Each plugin's variables (name and value) are edited there and saved
+together, applying from its next call. A reload reads the plugins folder again and restarts every
+plugin, with no server restart.
+
 ## Password reset
 
 An admin creates a reset link; it points back at this app, which handles the token.

@@ -1,5 +1,5 @@
-import type { ContactMessage, Limits, Me } from '@dnd/shared';
-import { ChevronRight } from 'lucide-react';
+import type { AdminPlugin, ContactMessage, Limits, Me } from '@dnd/shared';
+import { ChevronRight, Plus, X } from 'lucide-react';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import {
   useAdminMessages,
@@ -12,9 +12,21 @@ import {
   type AdminUser,
   type DiskSplit,
 } from '../api/admin';
+import { useAdminPlugins, useReloadPlugins, useSetPluginEnv } from '../api/downloaders';
+import { Disclosure } from '../components/Disclosure';
 import { fromLimitInputs, LimitFields, toLimitInputs } from '../components/LimitFields';
 import { matches, NoMatch, Page, Pagination, QueryGate, usePages } from '../components/Page';
-import { Button, cx, ErrorNote, Icon, SearchField, Segmented } from '../components/ui';
+import {
+  Button,
+  cx,
+  ErrorNote,
+  Icon,
+  IconButton,
+  SearchField,
+  Segmented,
+  Spinner,
+  TextInput,
+} from '../components/ui';
 import { ContactMessageDialog } from '../editors/ContactMessageDialog';
 import { UserDialog } from '../editors/UserDialog';
 import { useI18n } from '../i18n';
@@ -134,6 +146,132 @@ function DefaultsCard({ defaults }: { defaults: Limits }) {
           </span>
         </div>
       </form>
+    </Card>
+  );
+}
+
+/** A plugin's variables (`ctx.env`), as name and value rows, saved all at once. */
+function PluginEnvEditor({ plugin }: { plugin: AdminPlugin }) {
+  const { t, errorText } = useI18n();
+  const save = useSetPluginEnv();
+  const [rows, setRows] = useState(() => Object.entries(plugin.env).map(([name, value]) => ({ name, value })));
+
+  const set = (index: number, patch: Partial<{ name: string; value: string }>) =>
+    setRows((current) => current.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const env = Object.fromEntries(
+      rows.filter((row) => row.name.trim()).map((row) => [row.name.trim(), row.value]),
+    );
+    save.mutate({ id: plugin.id, env });
+  };
+
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-3 p-4">
+      {save.error && <ErrorNote>{errorText(save.error)}</ErrorNote>}
+      {rows.length === 0 && (
+        <p className="text-[13px] leading-5 text-ink-3">{t('admin.plugins.env.empty')}</p>
+      )}
+      {rows.map((row, index) => (
+        <div key={index} className="flex items-center gap-2">
+          <TextInput
+            aria-label={t('admin.plugins.env.name')}
+            placeholder={t('admin.plugins.env.name')}
+            value={row.name}
+            onChange={(e) => set(index, { name: e.target.value })}
+            className="min-w-0 flex-1 font-mono"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <TextInput
+            aria-label={t('admin.plugins.env.value')}
+            placeholder={t('admin.plugins.env.value')}
+            value={row.value}
+            onChange={(e) => set(index, { value: e.target.value })}
+            className="min-w-0 flex-[2]"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <IconButton
+            icon={X}
+            label={t('admin.plugins.env.remove', { name: row.name || '…' })}
+            onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
+          />
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          variant="secondary"
+          icon={Plus}
+          onClick={() => setRows((current) => [...current, { name: '', value: '' }])}
+        >
+          {t('admin.plugins.env.add')}
+        </Button>
+        <Button type="submit" variant="primary" busy={save.isPending}>
+          {t('common.save')}
+        </Button>
+        <span className="text-[13px] leading-5 text-ink-3" role="status">
+          {save.isSuccess && t('admin.plugins.env.saved')}
+        </span>
+      </div>
+    </form>
+  );
+}
+
+/** One plugin folder: who made it, whether it loaded (or why not), and its variables. */
+function PluginRow({ plugin }: { plugin: AdminPlugin }) {
+  const { t } = useI18n();
+  const facts = [plugin.version, plugin.developer].filter(Boolean).join(' · ');
+  return (
+    <li className="flex flex-col gap-3 border-t border-line pt-3 first:border-t-0 first:pt-0">
+      <div className="flex min-w-0 flex-col">
+        <span className="truncate text-[15px] leading-5 font-medium">{plugin.name ?? plugin.folder}</span>
+        {facts && <span className="truncate text-[13px] leading-5 text-ink-2">{facts}</span>}
+        {plugin.status === 'loaded' ? (
+          <span className="text-[12px] leading-4 text-ok">{t('admin.plugins.loaded')}</span>
+        ) : (
+          <span className="text-[12px] leading-4 break-words text-danger">
+            {t('admin.plugins.failed', { reason: plugin.error ?? '' })}
+          </span>
+        )}
+      </div>
+      <Disclosure title={t('admin.plugins.env')}>
+        <PluginEnvEditor key={JSON.stringify(plugin.env)} plugin={plugin} />
+      </Disclosure>
+    </li>
+  );
+}
+
+/** The plugins folder: every plugin found, and a reload that reads it again. */
+function PluginsCard() {
+  const { t, errorText } = useI18n();
+  const plugins = useAdminPlugins();
+  const reload = useReloadPlugins();
+  const list = plugins.data?.plugins ?? [];
+  return (
+    <Card title={t('admin.plugins')} hint={t('admin.plugins.hint')}>
+      {plugins.error && <ErrorNote>{errorText(plugins.error)}</ErrorNote>}
+      {reload.error && <ErrorNote>{errorText(reload.error)}</ErrorNote>}
+      {plugins.isLoading ? (
+        <Spinner label={t('admin.plugins')} />
+      ) : list.length === 0 ? (
+        <p className="text-[13px] leading-5 text-ink-3">{t('admin.plugins.empty')}</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {list.map((plugin) => (
+            <PluginRow key={plugin.id} plugin={plugin} />
+          ))}
+        </ul>
+      )}
+      <Button
+        variant="secondary"
+        className="self-start"
+        busy={reload.isPending}
+        onClick={() => reload.mutate()}
+      >
+        {t('admin.plugins.reload')}
+      </Button>
     </Card>
   );
 }
@@ -290,6 +428,8 @@ export function AdminPage({ me }: { me: Me }) {
             <Suspense fallback={null}>
               <RulesCard />
             </Suspense>
+
+            <PluginsCard />
 
             <section className="flex flex-col gap-3 rounded-[16px] border border-line bg-card p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
