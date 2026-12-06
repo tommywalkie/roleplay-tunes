@@ -138,7 +138,7 @@ export function Menu({
   ));
 
   return createPortal(
-    <div className={cx('fixed inset-0 z-50', !wide && 'flex items-center justify-center p-6')}>
+    <div className={cx('fixed inset-0 z-50', !wide && 'flex items-center justify-center p-4')}>
       <div
         className={cx('absolute inset-0', !wide && 'animate-fade bg-black/60')}
         onClick={onClose}
@@ -160,7 +160,7 @@ export function Menu({
           'flex flex-col gap-0.5 border border-line-strong bg-card p-1.5',
           wide
             ? 'absolute animate-fade rounded-[14px] shadow-[0_12px_32px_rgb(0_0_0/0.45)]'
-            : 'relative max-h-[90dvh] w-full max-w-[360px] animate-sheet rounded-[20px] p-2',
+            : 'relative max-h-[90dvh] w-full max-w-[420px] animate-sheet rounded-[20px] p-2',
         )}
       >
         {!wide && (

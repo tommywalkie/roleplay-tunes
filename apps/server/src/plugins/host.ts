@@ -160,7 +160,9 @@ export class Plugin {
     const cached = await cacheGet<{ value: unknown }>(key);
     if (cached) return cached.value;
     const value = await this.invoke(fn, args);
-    await cacheSet(key, { value }, ttl);
+    // An empty page is as likely a failed read (a bot-check page parses to no rows) as a true
+    // "nothing here": never cached, so the next call asks the source again.
+    if (!isEmptyPage(value)) await cacheSet(key, { value }, ttl);
     return value;
   }
 
@@ -385,6 +387,17 @@ interface FetchPayload {
 
 /** The data functions whose results are cached (the others answer audio or image sources). */
 const CACHED_FUNCTIONS = new Set<string>(DATA_FUNCTIONS);
+
+/** Whether a data-function answer is a page with no items at all (a bare array or `{ items }`). */
+function isEmptyPage(value: unknown): boolean {
+  if (Array.isArray(value)) return value.length === 0;
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    Array.isArray((value as { items?: unknown }).items) &&
+    (value as { items: unknown[] }).items.length === 0
+  );
+}
 
 /** JSON with object keys sorted, so the same arguments always give the same cache key. */
 function stableJson(value: unknown): string {

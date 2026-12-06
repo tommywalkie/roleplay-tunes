@@ -262,6 +262,9 @@ export const fr: Messages = {
   'pages.last': 'Dernière page',
   'pages.current': 'Page {page} sur {count}',
   'pages.currentUnknown': 'Page {page} sur',
+  'pages.loaded_one': '{n} page chargée',
+  'pages.loaded_other': '{n} pages chargées',
+  'pages.perPage': '{size} par page',
 
   'count.sounds_one': '{n} son',
   'count.sounds_other': '{n} sons',

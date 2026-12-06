@@ -16,7 +16,7 @@ import type { MessageKey } from '../i18n/en';
 import { STORAGE_PREFIX } from '../storageMigration';
 import { CategoryFilter } from './Categories';
 import { Menu } from './Menu';
-import { Button, cx, EmptyState, Icon, IconButton, Segmented } from './ui';
+import { Button, cx, EmptyState, Icon, IconButton, Segmented, Select, useMedia } from './ui';
 
 /**
  * How a list page shows its items: tiles with their details, tiles with only their picture and
@@ -36,7 +36,7 @@ const LAYOUT_ITEMS: { value: Layout; label: MessageKey; hint: MessageKey; icon: 
  * How many items one page holds: `auto` fits the screen (the tiles' own sizing), a fixed number,
  * or `all` on one page.
  */
-export const PAGE_SIZES = ['auto', '10', '20', '50', 'all'] as const;
+export const PAGE_SIZES = ['auto', '4', '6', '9', '12', '16', 'all'] as const;
 export type PageSizeChoice = (typeof PAGE_SIZES)[number];
 
 /** The page size a choice gives: `auto` is the page's own fitted size; `all` holds every item. */
@@ -201,6 +201,9 @@ const FILTER_ITEMS: Record<keyof ListFilters, { label: MessageKey; hint: Message
  */
 export function ViewControl({ view }: { view: ListViewState }) {
   const { t } = useI18n();
+  // Same breakpoint as the drop-down menus: below it the panel is a sheet, so the page size is a
+  // select (a wheel on phones); from it up there is room for the segmented choices.
+  const wide = useMedia('(min-width: 1332px)');
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const close = useCallback(() => setAnchor(null), []);
   const displayId = useId();
@@ -232,7 +235,7 @@ export function ViewControl({ view }: { view: ListViewState }) {
           title={t('view.label')}
           anchor={anchor}
           onClose={close}
-          width={320}
+          width={420}
           onReset={view.resetFilters}
           resetDisabled={view.activeCount === 0}
         >
@@ -271,16 +274,31 @@ export function ViewControl({ view }: { view: ListViewState }) {
             </section>
             <section className="flex flex-col gap-1">
               <h3 className="text-[13px] leading-5 text-ink-2">{t('view.pageSize')}</h3>
-              <Segmented
-                label={t('view.pageSize')}
-                value={view.pageSize}
-                onChange={view.setPageSize}
-                options={PAGE_SIZES.map((size) => ({
-                  value: size,
-                  label:
-                    size === 'auto' ? t('view.pageSize.auto') : size === 'all' ? t('view.pageSize.all') : size,
-                }))}
-              />
+              {wide ? (
+                <Segmented
+                  label={t('view.pageSize')}
+                  value={view.pageSize}
+                  onChange={view.setPageSize}
+                  options={PAGE_SIZES.map((size) => ({
+                    value: size,
+                    label:
+                      size === 'auto' ? t('view.pageSize.auto') : size === 'all' ? t('view.pageSize.all') : size,
+                  }))}
+                />
+              ) : (
+                <Select
+                  className="my-2"
+                  aria-label={t('view.pageSize')}
+                  value={view.pageSize}
+                  onChange={(e) => view.setPageSize(e.target.value as PageSizeChoice)}
+                >
+                  {PAGE_SIZES.map((size) => (
+                    <option key={size} value={size}>
+                      {size === 'auto' ? t('view.pageSize.auto') : size === 'all' ? t('view.pageSize.all') : size}
+                    </option>
+                  ))}
+                </Select>
+              )}
               <p className="px-1 text-[12px] leading-4 text-ink-3">{t('view.pageSize.hint')}</p>
             </section>
             <section className="flex flex-col gap-1">

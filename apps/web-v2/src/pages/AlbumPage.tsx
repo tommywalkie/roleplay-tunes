@@ -12,7 +12,8 @@ import {
   useTrackRows,
 } from '../components/Discover';
 import { FALLBACK_ICONS } from '../components/kinds';
-import { Page, QueryGate } from '../components/Page';
+import { pageSizeOf, useListView } from '../components/ListView';
+import { PAGE_SIZE, Page, QueryGate } from '../components/Page';
 import { EmptyState } from '../components/ui';
 import { useI18n } from '../i18n';
 
@@ -50,7 +51,18 @@ function AlbumTracks({ source, albumId }: { source: Downloader; albumId: string 
   const opened = album.data?.pages[0]?.album;
   const rows = useTrackRows(source, opened?.title ?? t('discover.album'));
   const tracks = album.data?.pages.flatMap((page) => page.tracks.items) ?? [];
-  const listing = useListing(tracks, `album:${albumId}`, album);
+  // In auto, the page fits the screen but never exceeds what a full cursor holds (a first
+  // cursor with a nextCursor is full).
+  const perCursor = album.hasNextPage ? (album.data?.pages[0]?.tracks.items.length ?? 0) : 0;
+  const autoCap = perCursor > 0 ? Math.min(PAGE_SIZE, perCursor) : PAGE_SIZE;
+  const choice = useListView('discover').pageSize;
+  const listing = useListing(
+    tracks,
+    `album:${albumId}`,
+    album,
+    choice === 'auto' ? 'auto' : pageSizeOf(choice, PAGE_SIZE, tracks.length),
+    autoCap,
+  );
 
   return (
     <Page

@@ -1,7 +1,7 @@
 import type { Downloader, DownloaderItem, Illustration } from '@dnd/shared';
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
 import { Check, ChevronRight, Download, Play, Square, type LucideIcon } from 'lucide-react';
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { usePreviews } from '../audio/previews';
 import {
@@ -16,7 +16,7 @@ import { Thumb } from './Illustration';
 import { FALLBACK_ICONS } from './kinds';
 import { LicenseBadge } from './LicenseBadge';
 import { Marquee } from './Marquee';
-import { Pagination, useFittedRows, usePages } from './Page';
+import { PAGE_SIZE, Pagination, useFittedRows, usePages } from './Page';
 import { SoundDetails } from './SoundDetails';
 import { useToast } from './Toasts';
 import { Button, cx, ErrorNote, Icon, IconButton, Spinner } from './ui';
@@ -189,24 +189,48 @@ interface ListingQuery {
  * page instead of the screen — and the rows, measured against it on a return to a cached
  * listing, would be fitted to the wrong room.
  */
-export function useListing(items: DownloaderItem[], resetKey: string, query: ListingQuery) {
+export function useListing(
+  items: DownloaderItem[],
+  resetKey: string,
+  query: ListingQuery,
+  size: number | 'auto',
+  autoCap = PAGE_SIZE,
+) {
+  // In auto, the page holds as many rows as fit on screen, capped at what a full cursor of the
+  // source holds (`autoCap`), so a source page of 14 rows shows whole, as 14, in one shot. Until
+  // the first fit is measured the cap alone decides, and the list stays invisible (`measured`),
+  // so it never flashes at the unmeasured size first.
   const [list, setList] = useState<HTMLUListElement | null>(null);
-  const rows = useFittedRows(list);
-  const pages = usePages(items, resetKey, rows);
-  // Turning to a page the loaded items don't fully cover, while the source has more, loads the
-  // next cursor first and turns only once it arrived: the page shown is complete, not a stub
-  // with a "show more" on it.
+  const fitted = useFittedRows(list);
+  const measured = size !== 'auto' || fitted !== null;
+  const resolved = size === 'auto' ? Math.min(fitted ?? autoCap, autoCap) : size;
+  // The size is part of the reset key: changing it starts over at the top instead of landing
+  // mid-list on a page index that meant something else at another size.
+  const pages = usePages(items, `${resetKey}:${resolved}`, resolved);
+  // Fresh values inside the fetch loop: the closure would otherwise hold the pre-fetch counts.
+  const itemsLen = useRef(items.length);
+  itemsLen.current = items.length;
+  const hasMore = useRef(query.hasNextPage);
+  hasMore.current = query.hasNextPage;
+  // An incomplete page is never shown while the source can still load: keep fetching until the
+  // target page is fully covered or the source ends, and only then turn to it.
   const setPage = useCallback(
     (next: number, onTurned?: () => void) => {
-      if (query.hasNextPage && (next + 1) * pages.size > items.length) {
-        void query.fetchNextPage().then(() => pages.setPage(next, onTurned));
-      } else {
-        pages.setPage(next, onTurned);
-      }
+      const turn = async () => {
+        if (!hasMore.current || (next + 1) * resolved <= itemsLen.current) {
+          pages.setPage(next, onTurned);
+          return;
+        }
+        await query.fetchNextPage();
+        // Let React commit the new items before re-checking the counts.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        void turn();
+      };
+      void turn();
     },
-    [query, items.length, pages],
+    [query, pages, resolved],
   );
-  return { items, query, pages: { ...pages, setPage }, setList };
+  return { items, query, listRef: setList, measured, pages: { ...pages, setPage } };
 }
 
 export type ListingState = ReturnType<typeof useListing>;
@@ -230,7 +254,7 @@ export function ListingPager({ listing: { items, pages, query } }: { listing: Li
 
 /** The rows of a listing's current page, or why there are none. */
 export function Listing({
-  listing: { items, query, pages, setList },
+  listing: { items, query, pages, listRef, measured },
   renderItem,
 }: {
   listing: ListingState;
@@ -245,7 +269,10 @@ export function Listing({
         <p className="text-[14px] leading-5 text-ink-3">{t('discover.noResults')}</p>
       )}
       {items.length > 0 && (
-        <ul ref={setList} className={cx('flex flex-col gap-0.5', pages.motion)}>
+        <ul
+          ref={listRef}
+          className={cx('flex flex-col gap-0.5', pages.motion, !measured && 'invisible')}
+        >
           {pages.shown.map((item) => renderItem(item))}
         </ul>
       )}

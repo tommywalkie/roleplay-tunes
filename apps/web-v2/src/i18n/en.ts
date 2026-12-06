@@ -252,6 +252,9 @@ export const en = {
   'pages.last': 'Last page',
   'pages.current': 'Page {page} of {count}',
   'pages.currentUnknown': 'Page {page} of',
+  'pages.loaded_one': '{n} page loaded',
+  'pages.loaded_other': '{n} pages loaded',
+  'pages.perPage': '{size} per page',
 
   'count.sounds_one': '{n} sound',
   'count.sounds_other': '{n} sounds',

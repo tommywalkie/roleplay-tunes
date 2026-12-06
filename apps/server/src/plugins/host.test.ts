@@ -514,6 +514,21 @@ export default {
     expect(hits(path)).toBe(2);
   });
 
+  it('does not keep an empty page: a bot-check page parses to no rows, and must not be served until the TTL ends', async () => {
+    writePlugin(dir, 'emptyer', {
+      code: String.raw`let n = 0; export default { searchPage(ctx) { n++; return n === 1 ? { items: [] } : { items: [{ id: 'x', title: 'n=' + n }] }; } };`,
+      manifest: manifest({ cachePolicy: { fetch: 60 } }),
+    });
+    const p = await loadOne('emptyer');
+    const path = fresh();
+    const first = await p.call('searchPage', { url: `${server.url}${path}`, query: 'rain' });
+    expect(first).toEqual({ items: [] });
+    const second = (await p.call('searchPage', { url: `${server.url}${path}`, query: 'rain' })) as {
+      items: { title: string }[];
+    };
+    expect(second.items[0].title).toBe('n=2'); // the empty page was not cached: the plugin ran again
+  });
+
   it('does not keep a search that throws: the next call runs again', async () => {
     const p = await searcher('cached', { cachePolicy: { fetch: 60 } });
     const path = fresh();

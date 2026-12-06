@@ -11,7 +11,6 @@ import {
 import {
   useCallback,
   useEffect,
-  useRef,
   useState,
   type ButtonHTMLAttributes,
   type ReactNode,
@@ -261,12 +260,13 @@ export function useFittedPageSize(grid: HTMLElement | null): number {
  * How many rows of a vertical list fit on screen: as many whole rows as fit between the top of
  * the list and the pinned pager (or the foot of the scrolling area), never fewer than one. A row
  * is as tall as its first child. Measured again whenever the window, the list or its rows change
- * size. `PAGE_SIZE` until there is a list with a row to measure.
+ * size. `null` until there is a list with a row to measure, so a caller can hold the list back
+ * instead of flashing it at `PAGE_SIZE` before the first measurement.
  *
  * Pass the list element itself (a callback ref), so the measuring starts when it appears.
  */
-export function useFittedRows(list: HTMLElement | null): number {
-  const [size, setSize] = useState(PAGE_SIZE);
+export function useFittedRows(list: HTMLElement | null): number | null {
+  const [size, setSize] = useState<number | null>(null);
   useEffect(() => {
     const main = list?.closest('main');
     if (!list || !main || typeof ResizeObserver === 'undefined') return;
@@ -303,8 +303,6 @@ export function usePages<T>(items: T[], resetKey: string, size = PAGE_SIZE) {
     return { key: resetKey, page: Number.isFinite(saved) && saved > 0 ? saved : 0 };
   });
   const [turn, setTurn] = useState<PageTurn>({ phase: 'idle', direction: 1 });
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
   const pageCount = Math.max(1, Math.ceil(items.length / size));
   const page = Math.min(state.key === resetKey ? state.page : 0, pageCount - 1);
   const setPage = useCallback(
@@ -314,17 +312,11 @@ export function usePages<T>(items: T[], resetKey: string, size = PAGE_SIZE) {
         sessionStorage.setItem(`listing-page:${resetKey}`, String(next));
         onTurned?.();
       };
-      window.clearTimeout(timer.current);
-      if (!animatePages()) {
-        commit();
-        return;
-      }
-      const direction = next >= page ? 1 : -1;
-      setTurn({ phase: 'out', direction });
-      timer.current = window.setTimeout(() => {
-        commit();
-        setTurn({ phase: 'in', direction });
-      }, PAGE_OUT_MS);
+      // Commit at once, then slide the new page in: the old one stays visible until the swap,
+      // so there is never a blank flash between pages.
+      commit();
+      if (!animatePages()) return;
+      setTurn({ phase: 'in', direction: next >= page ? 1 : -1 });
     },
     [resetKey, page],
   );
@@ -340,12 +332,9 @@ export function usePages<T>(items: T[], resetKey: string, size = PAGE_SIZE) {
 }
 
 interface PageTurn {
-  phase: 'idle' | 'out' | 'in';
+  phase: 'idle' | 'in';
   direction: 1 | -1;
 }
-
-/** How long the old page takes to fade out before the new one comes in. */
-const PAGE_OUT_MS = 120;
 
 /** Off when the reader asked for less motion, and where the browser cannot tell (tests). */
 function animatePages(): boolean {
@@ -354,7 +343,6 @@ function animatePages(): boolean {
 }
 
 function pageMotion({ phase, direction }: PageTurn): string {
-  if (phase === 'out') return 'opacity-0 transition-opacity duration-[120ms] ease-[var(--ease-out)]';
   if (phase === 'in') return direction > 0 ? 'animate-page-next' : 'animate-page-previous';
   return '';
 }
@@ -432,7 +420,7 @@ function useSwipePages(enabled: boolean, onSwipe: (direction: 1 | -1) => void) {
  * belongs to a list page, so a sideways swipe across that page turns it too.
  */
 export function Pagination({
-  pages: { page, pageCount, setPage },
+  pages: { page, pageCount, setPage, size },
   toTop = false,
   pinned = false,
   className,
@@ -451,7 +439,7 @@ export function Pagination({
   /** The next cursor is being fetched: "next" spins instead of turning. */
   loadingMore?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, tn } = useI18n();
   const onChange = useCallback(
     (next: number) => {
       // The scroll waits for the new page, so the old one does not jump while it fades out.
@@ -503,14 +491,21 @@ export function Pagination({
         className={cx('disabled:opacity-40', pinned && 'max-lg:h-9')}
       />
       <span className="min-w-[88px] text-center text-[13px] leading-5 text-ink-2 tabular-nums">
-        {canLoadMore ? (
-          // More pages may exist past the last loaded one: the count is not final yet.
-          <>
-            {t('pages.currentUnknown', { page: page + 1 })} <span className="text-ink-3">?</span>
-          </>
-        ) : (
-          t('pages.current', { page: page + 1, count: pageCount })
-        )}
+        <Popover
+          label={`${tn('pages.loaded', pageCount)}, ${t('pages.perPage', { size })}`}
+          note={`${tn('pages.loaded', pageCount)}, ${t('pages.perPage', { size })}`}
+          triggerClassName="hover:text-ink focus-visible:text-ink"
+        >
+          {canLoadMore ? (
+            // More pages may exist past the last loaded one: the count is not final yet.
+            <>
+              {t('pages.currentUnknown', { page: page + 1 })}{' '}
+              <span className="text-ink-3">?</span>
+            </>
+          ) : (
+            t('pages.current', { page: page + 1, count: pageCount })
+          )}
+        </Popover>
       </span>
       <IconButton
         icon={ChevronRight}
