@@ -586,7 +586,7 @@ describe('Discover', () => {
     await screen.findByText('Track 1');
     await user.click(screen.getByRole('button', { name: 'Next page' }));
     expect(await screen.findByText('Track 21')).toBeInTheDocument();
-    expect(sessionStorage.getItem('listing-page:page:src:all:')).toBe('1');
+    expect(sessionStorage.getItem('listing-page:page:src:all::20')).toBe('1');
 
     // Up to the source, still within it: remembered.
     await go('/discover/sources/src', () =>
@@ -594,7 +594,7 @@ describe('Discover', () => {
     );
     // Out to Discover: the remembered pages of this source are forgotten.
     await go('/discover', () => user.click(screen.getByRole('link', { name: 'Back to Discover' })));
-    expect(sessionStorage.getItem('listing-page:page:src:all:')).toBeNull();
+    expect(sessionStorage.getItem('listing-page:page:src:all::20')).toBeNull();
 
     // Back into the source and its listing: page 1 again.
     await go('/discover/sources/src', () =>

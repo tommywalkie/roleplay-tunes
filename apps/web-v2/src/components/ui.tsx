@@ -219,7 +219,7 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="grid auto-cols-fr grid-flow-col gap-1 rounded-[12px] border border-line bg-deep p-1"
+      className="scroll-quiet flex max-w-full gap-1 overflow-x-auto rounded-[12px] border border-line bg-deep p-1 sm:grid sm:auto-cols-fr sm:grid-flow-col sm:overflow-visible"
     >
       {options.map((o) => (
         <button
@@ -229,7 +229,7 @@ export function Segmented<T extends string>({
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
           className={cx(
-            'flex h-9 items-center justify-center gap-2 rounded-[8px] px-2 text-[14px] leading-5',
+            'flex h-9 min-w-fit flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[8px] px-2 text-[14px] leading-5 sm:min-w-0 sm:flex-none sm:whitespace-normal',
             'transition-[background-color,color] duration-150',
             o.value === value
               ? 'bg-raised text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]'
@@ -237,7 +237,7 @@ export function Segmented<T extends string>({
           )}
         >
           {o.icon && <Icon icon={o.icon} className="shrink-0" />}
-          <span className={cx('truncate', o.icon && 'hidden sm:block')}>{o.label}</span>
+          <span className={cx(o.icon && 'hidden sm:block')}>{o.label}</span>
         </button>
       ))}
     </div>

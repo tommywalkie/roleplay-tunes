@@ -26,6 +26,7 @@ export function Popover({
    * hangs on hover and keyboard focus around it, and the wrapper adds no button of its own.
    */
   wrap = false,
+  triggerClassName,
 }: {
   /** What the trigger says to a screen reader: the whole of what the note shows. */
   label: string;
@@ -35,6 +36,8 @@ export function Popover({
   children: ReactNode;
   className?: string;
   wrap?: boolean;
+  /** Replaces the trigger button's own hover styling (e.g. no background pill). */
+  triggerClassName?: string;
 }) {
   const noteId = useId();
   const anchor = useRef<HTMLElement | null>(null);
@@ -159,7 +162,10 @@ export function Popover({
         onMouseLeave={hoverable ? hide : undefined}
         onFocus={onFocus}
         onBlur={hide}
-        className="flex shrink-0 items-center justify-center rounded-[6px] text-ink-2 transition-colors duration-150 hover:bg-raised hover:text-ink focus-visible:text-ink"
+        className={cx(
+          'flex shrink-0 items-center justify-center rounded-[6px] text-ink-2 transition-colors duration-150',
+          triggerClassName ?? 'hover:bg-raised hover:text-ink focus-visible:text-ink',
+        )}
       >
         {children}
       </button>

@@ -15,7 +15,8 @@ import {
   useTrackRows,
 } from '../components/Discover';
 import { FALLBACK_ICONS } from '../components/kinds';
-import { Page, QueryGate } from '../components/Page';
+import { pageSizeOf, useListView } from '../components/ListView';
+import { PAGE_SIZE, Page, QueryGate } from '../components/Page';
 import { Button, EmptyState, SearchField } from '../components/ui';
 import { useI18n } from '../i18n';
 
@@ -126,6 +127,7 @@ export function SourcePageBrowse() {
 /** A page of a source: its listing, or the search within it once there are words in the address. */
 function PageBrowse({ source, page }: { source: Downloader; page: SourcePageInfo }) {
   const { t, locale } = useI18n();
+  const view = useListView('discover');
   const [params, setParams] = useSearchParams();
   const query = params.get('q')?.trim() ?? '';
   const [text, setText] = useState(query);
@@ -134,7 +136,21 @@ function PageBrowse({ source, page }: { source: Downloader; page: SourcePageInfo
   const listed = useDownloaderPage(source.id, page.id, query === '');
   const searched = useDownloaderPageSearch(source.id, page.id, query);
   const data = query === '' ? listed : searched;
-  const listing = useListing(itemsOf(data), `page:${source.id}:${page.id}:${query}`, data);
+  const items = itemsOf(data);
+  // In auto, the page fits the screen but never exceeds what a full cursor holds: a first
+  // cursor with a nextCursor is a full page, so its count is the per-cursor max (a source page
+  // of 14 shows whole, as 14). A last cursor may be partial, so it caps nothing.
+  const first = data.data?.pages[0];
+  const perCursor = data.hasNextPage ? (first?.items.length ?? 0) : 0;
+  const autoCap = perCursor > 0 ? Math.min(PAGE_SIZE, perCursor) : PAGE_SIZE;
+  const choice = view.pageSize;
+  const listing = useListing(
+    items,
+    `page:${source.id}:${page.id}:${query}`,
+    data,
+    choice === 'auto' ? 'auto' : pageSizeOf(choice, PAGE_SIZE, items.length),
+    autoCap,
+  );
   const rows = useTrackRows(source, name);
   const submit = (next: string) => setParams(next ? { q: next } : {}, { replace: true });
   return (

@@ -94,8 +94,8 @@ describe('readView', () => {
   });
 
   it('keeps a saved page size, and replaces an unknown one with auto', () => {
-    save(JSON.stringify({ layout: 'list', filters: DEFAULT_FILTERS, pageSize: '50' }));
-    expect(readView('library').pageSize).toBe('50');
+    save(JSON.stringify({ layout: 'list', filters: DEFAULT_FILTERS, pageSize: '16' }));
+    expect(readView('library').pageSize).toBe('16');
     save(JSON.stringify({ layout: 'list', filters: DEFAULT_FILTERS, pageSize: 'all' }));
     expect(readView('library').pageSize).toBe('all');
     save(JSON.stringify({ layout: 'list', filters: DEFAULT_FILTERS, pageSize: 37 }));
@@ -106,8 +106,8 @@ describe('readView', () => {
 describe('pageSizeOf', () => {
   it('gives the fitted size for auto, the number for a fixed size, and every item for all', () => {
     expect(pageSizeOf('auto', 18, 200)).toBe(18);
-    expect(pageSizeOf('10', 18, 200)).toBe(10);
-    expect(pageSizeOf('50', 18, 200)).toBe(50);
+    expect(pageSizeOf('12', 18, 200)).toBe(12);
+    expect(pageSizeOf('16', 18, 200)).toBe(16);
     expect(pageSizeOf('all', 18, 200)).toBe(200);
     // An empty list still has a page of one, never zero.
     expect(pageSizeOf('all', 18, 0)).toBe(1);
@@ -363,11 +363,11 @@ describe('ViewControl', () => {
     await first.user.click(panel.getByRole('switch', { name: /^Hide copyrighted sounds/ }));
     const perPage = panel.getByRole('radiogroup', { name: 'Items per page' });
     expect(within(perPage).getByRole('radio', { name: 'Auto' })).toHaveAttribute('aria-checked', 'true');
-    await first.user.click(within(perPage).getByRole('radio', { name: '20' }));
+    await first.user.click(within(perPage).getByRole('radio', { name: '16' }));
     expect(JSON.parse(localStorage.getItem('roleplay-tunes.view.library')!)).toEqual({
       layout: 'compact',
       filters: { ownedOnly: false, hideCopyrighted: true },
-      pageSize: '20',
+      pageSize: '16',
       kind: 'all',
     });
     first.unmount();
@@ -379,7 +379,7 @@ describe('ViewControl', () => {
     const again = await second.open();
     expect(again.getByRole('radio', { name: /^Compact/ })).toHaveAttribute('aria-checked', 'true');
     expect(
-      within(again.getByRole('radiogroup', { name: 'Items per page' })).getByRole('radio', { name: '20' }),
+      within(again.getByRole('radiogroup', { name: 'Items per page' })).getByRole('radio', { name: '16' }),
     ).toHaveAttribute('aria-checked', 'true');
     expect(again.getByRole('switch', { name: /^Hide copyrighted sounds/ })).toHaveAttribute(
       'aria-checked',

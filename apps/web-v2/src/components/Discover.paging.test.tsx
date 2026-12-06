@@ -11,11 +11,8 @@ import { I18nProvider } from '../i18n';
 
 import { Listing, ListingPager, useListing } from './Discover';
 
-// Page size 15 for these tests, instead of the 20 the list fits to in a real browser.
-vi.mock('./Page', async (importOriginal) => {
-  const mod = await importOriginal<typeof import('./Page')>();
-  return { ...mod, useFittedRows: () => 15 };
-});
+// Page size 15 for these tests, instead of the 20 a real browser gets by default.
+const SIZE = 15;
 
 const item = (n: number): DownloaderItem => ({ id: `t${n}`, kind: 'track', title: `Item ${n}` });
 
@@ -72,7 +69,7 @@ function setup({
       error: null,
       fetchNextPage,
     };
-    const listing = useListing(items, 'paged-listing', query);
+    const listing = useListing(items, 'paged-listing', query, SIZE);
     return (
       <>
         <ListingPager listing={listing} />
