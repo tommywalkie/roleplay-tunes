@@ -56,7 +56,8 @@ async function addSource(path: string, name = 'Server music'): Promise<AdminLoca
     name,
     description: 'The tavern collection',
     path,
-    illustration: { type: 'icon', iconId: 'tabler:music' },
+    // No icon: the icon sets are generated at build time and absent from CI.
+    illustration: { type: 'none' },
   });
   expect(res.statusCode, res.body).toBe(201);
   await settleScans();
@@ -115,7 +116,7 @@ describe('local folders', () => {
     const listed = await call(app, admin, 'GET', '/api/admin/local-sources');
     const mine: AdminLocalSource = listed.json().sources.find((s: AdminLocalSource) => s.id === source.id);
     expect(mine).toMatchObject({ fileCount: 4, scanning: false, scanError: null });
-    expect(mine.illustration.type).toBe('icon');
+    expect(mine.illustration).toEqual({ type: 'none' });
 
     const sources: Downloader[] = (await call(app, user, 'GET', '/api/downloaders')).json().downloaders;
     expect(sources.find((s) => s.id === source.id)).toMatchObject({
