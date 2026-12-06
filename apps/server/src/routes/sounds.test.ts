@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import type { Library, Sound } from '@dnd/shared';
+import type { DiscoverCatalog, Sound } from '@dnd/shared';
 import { buildApp } from '../app.js';
 import { config } from '../config.js';
 import {
@@ -11,6 +11,7 @@ import {
   createScene,
   expectError,
   signUp,
+  taggedWavFile,
   uploadRaw,
   uploadSound,
   wavFile,
@@ -43,6 +44,42 @@ describe('upload', () => {
     expect((await uploadSound(app, user, { filename: '___.wav' })).name).toBe('Sound');
     const long = await uploadSound(app, user, { filename: `${'x'.repeat(150)}.wav` });
     expect(long.name).toHaveLength(100);
+  });
+
+  const taggedWav = () =>
+    taggedWavFile({
+      title: 'Tavern Night',
+      artist: 'The Bards',
+      album: 'Inns of the Realm',
+      year: '1999',
+      cover: true,
+    });
+
+  it('fills the name, details and picture from the file tags', async () => {
+    const user = await signUp(app);
+    const sound = await uploadSound(app, user, { filename: 'track01.wav', content: await taggedWav() });
+    expect(sound).toMatchObject({
+      name: 'Tavern Night',
+      artists: 'The Bards',
+      album: 'Inns of the Realm',
+      year: '1999',
+    });
+    expect(sound.illustration.type).toBe('image');
+    const url = sound.illustration.type === 'image' ? sound.illustration.url : '';
+    // The cover is stored like any image upload: listed among the user's images.
+    const listed = await call(app, user, 'GET', '/api/images');
+    expect(listed.statusCode, listed.body).toBe(200);
+    expect(JSON.stringify(listed.json())).toContain(url.replace('/api/images/', ''));
+  });
+
+  it('keeps an explicit name over the tag title', async () => {
+    const user = await signUp(app);
+    const sound = await uploadSound(app, user, {
+      content: await taggedWav(),
+      fields: { name: 'Common room' },
+    });
+    expect(sound.name).toBe('Common room');
+    expect(sound.artists).toBe('The Bards');
   });
 
   it('uses and trims an explicit name', async () => {
@@ -548,7 +585,7 @@ describe('own loop settings of an added sound', () => {
   const listed = async (user: TestUser, id: string): Promise<Sound | undefined> =>
     ((await call(app, user, 'GET', '/api/sounds')).json() as Sound[]).find((s) => s.id === id);
   const inLibrary = async (user: TestUser, id: string) =>
-    ((await call(app, user, 'GET', '/api/library')).json() as Library).sounds.find(
+    ((await call(app, user, 'GET', '/api/discover')).json() as DiscoverCatalog).sounds.find(
       (s) => s.id === id,
     );
 

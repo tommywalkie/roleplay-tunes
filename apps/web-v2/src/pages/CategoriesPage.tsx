@@ -23,9 +23,8 @@ export function CategoriesPage() {
   return (
     <Page
       title={t('categories.label')}
-      meta={categories.data ? String(list.length) : undefined}
       description={t('categories.page.description')}
-      backTo="/profile"
+      parent={{ label: t('nav.profile'), to: '/profile' }}
       action={
         // The icon alone: beside the back arrow and the title, a phone has no room for the
         // words. They stay the button's name and its note.

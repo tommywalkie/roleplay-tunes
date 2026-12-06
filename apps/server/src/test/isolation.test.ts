@@ -22,6 +22,17 @@ describe('test isolation', () => {
     expect(config.publicUrl).toBe('http://localhost:3000');
   });
 
+  it('never loads the real plugins, nor shares a browser or cache store with the dev server', () => {
+    const realPlugins = resolve(import.meta.dirname, '../../../../plugins');
+    expect(config.pluginsDir.startsWith(realPlugins)).toBe(false);
+    expect(config.pluginsDir).toContain('server-test-data');
+    expect(config.pluginsBrowserUrl).toBeUndefined();
+    // An in-process cache of this test process only, and off: never the dev Redis-protocol store.
+    expect(config.cache.mode).toBe('node-cache');
+    expect(config.cache.storeUrl).toBeUndefined();
+    expect(config.cache.ttlSec).toBe(0);
+  });
+
   it('stores audio and images in a throwaway folder, never in the development data', () => {
     const devData = resolve(import.meta.dirname, '../../../../tmp/dev-data');
     for (const dir of [config.dataDir, config.audioDir, config.imageDir, config.tmpDir]) {

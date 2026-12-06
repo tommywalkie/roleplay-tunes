@@ -46,7 +46,6 @@ export function ScenesPage({ me }: { me: Me }) {
     <Page
       title={t('scenes.title')}
       description={t('scenes.description')}
-      meta={scenes.data ? String(all.length) : undefined}
       action={
         <Button variant="primary" icon={Plus} onClick={() => setEditingId('new')}>
           {t('scenes.new')}

@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { basename, extname } from 'node:path';
-import { eq, inArray, or } from 'drizzle-orm';
+import { existsSync } from 'node:fs';
+import { copyFile, mkdir, stat } from 'node:fs/promises';
+import { basename, dirname, extname, join } from 'node:path';
+import { Readable } from 'node:stream';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { parseFile } from 'music-metadata';
 import {
@@ -9,6 +12,7 @@ import {
   DEFAULT_VOLUME,
   loopSettingsError,
   nameSchema,
+  SOUND_META_MAX,
   updateSoundSchema,
   uploadSoundFieldsSchema,
   type Access,
@@ -20,9 +24,17 @@ import { assertOwnCategories, setTags, tagsOf, tagsOfMany } from '../tags.js';
 import { taggedBody, taggedResponse } from './tags.js';
 import { requireUser } from '../auth.js';
 import { db } from '../db/index.js';
-import { scenes, soundLoops, soundVolumes, sounds } from '../db/schema.js';
+import { images, scenes, soundLoops, soundVolumes, sounds } from '../db/schema.js';
 import { AppError, forbidden, invalid, notFound, parse } from '../errors.js';
 import { illustrationValues, toIllustration } from '../illustrations.js';
+import {
+  coverPath,
+  forgetLocalFile,
+  localFile,
+  localFileIndexed,
+  localFilePath,
+  type LocalFileRow,
+} from '../local.js';
 import { effectiveLimits, storageUsed } from '../settings.js';
 import {
   addedSoundIds,
@@ -37,13 +49,35 @@ import {
   type CountedSound,
   type LoopFields,
 } from '../sharing.js';
-import { audioPath, detectAudioType, receiveUpload, removeFile, storeAudio } from '../storage.js';
+import {
+  audioPath,
+  detectAudioType,
+  imagePath,
+  receiveUpload,
+  removeFile,
+  storeAudio,
+  storeImage,
+  type TempFile,
+} from '../storage.js';
 import { assertOwned, sceneIdsBySound, setSoundScenes } from './common.js';
 
 type SoundRow = typeof sounds.$inferSelect;
 
 /** Files this short default to One-shot at upload, longer ones to Loop. */
 const ONESHOT_MAX_SEC = 10;
+
+/** The detail fields a sound may be created with, beyond its name. */
+export const SOUND_DETAIL_KEYS = [
+  'description',
+  'license',
+  'artists',
+  'year',
+  'movie',
+  'game',
+  'tv',
+  'album',
+  'url',
+] as const;
 /** Response shape of one sound, for the API documentation and the serializer. */
 export const soundResponse = {
   type: 'object',
@@ -81,6 +115,8 @@ export const soundResponse = {
     illustration: { type: 'object', additionalProperties: true },
     sceneIds: { type: 'array', items: { type: 'string' } },
     ...taggedResponse,
+    linked: { type: 'boolean', description: 'Its audio is a file of a local folder of the server, linked rather than copied' },
+    unavailable: { type: 'boolean', description: 'Its linked file is gone: it cannot play' },
     createdAt: { type: 'string', format: 'date-time' },
     updatedAt: { type: 'string', format: 'date-time' },
   },
@@ -144,6 +180,8 @@ export function toSound(row: CountedSound, view: SoundView): Sound {
     sceneIds: view.sceneIds,
     synonyms: view.synonyms,
     categoryIds: view.categoryIds,
+    linked: row.localFileId !== null,
+    unavailable: row.localFileId !== null && !localFileIndexed(row.localFileId),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -178,6 +216,223 @@ function nameFromFilename(filename: string): string {
     .trim()
     .slice(0, 100);
   return nameSchema.safeParse(base).success ? base : 'Sound';
+}
+
+/**
+ * Creates a sound row from a file already received into a temp path, enforcing the very same
+ * rules as an upload: the container is sniffed from the bytes (never trusted from a header),
+ * the duration measured, the size checked against the owner's storage. The caller owns the
+ * temp file: it is moved into place on success, and left for the caller to remove on failure.
+ *
+ * `meta` fills the sound's details at creation, and `image` is an image already stored for this
+ * user (its row is inserted here, with the sound); the caller removes that file on failure.
+ */
+export async function createSoundFromTemp(
+  user: Awaited<ReturnType<typeof requireUser>>,
+  temp: TempFile,
+  name: string,
+  options: {
+    mode?: PlayMode;
+    sceneIds?: string[];
+    meta?: Partial<Pick<SoundRow, (typeof SOUND_DETAIL_KEYS)[number]>>;
+    image?: { key: string; bytes: number };
+  } = {},
+): Promise<Sound> {
+  const limits = effectiveLimits(user);
+  const type = detectAudioType(temp.head);
+  const durationSec = type ? await measureDuration(temp.path) : null;
+  if (!type || durationSec === null) {
+    throw new AppError(
+      415,
+      'unsupported_type',
+      'Not a readable audio file. Accepted: MP3, M4A, AAC, OGG, WAV, FLAC, WebM',
+    );
+  }
+  if (durationSec > limits.audioDurationSec) {
+    throw new AppError(
+      400,
+      'duration_too_long',
+      `Audio is longer than ${limits.audioDurationSec} seconds`,
+    );
+  }
+  if (storageUsed(user.id) + temp.sizeBytes > limits.storageBytes) {
+    throw new AppError(400, 'quota_exceeded', 'Storage limit reached');
+  }
+
+  const fileKey = await storeAudio(temp, user.id, type.ext);
+  const defaultMode: PlayMode =
+    options.mode ?? (durationSec <= ONESHOT_MAX_SEC ? 'oneshot' : 'loop');
+  const now = new Date();
+  let row: SoundRow;
+  try {
+    row = db.transaction(() => {
+      if (options.image) {
+        db.insert(images)
+          .values({ key: options.image.key, ownerId: user.id, bytes: options.image.bytes, createdAt: now })
+          .run();
+      }
+      const inserted = db
+        .insert(sounds)
+        .values({
+          id: randomUUID(),
+          ownerId: user.id,
+          name,
+          ...options.meta,
+          fileKey,
+          mimeType: type.mime,
+          sizeBytes: temp.sizeBytes,
+          durationSec,
+          defaultMode,
+          defaultVolume: DEFAULT_VOLUME,
+          intervalMinSec: DEFAULT_INTERVAL_MIN_SEC,
+          intervalMaxSec: DEFAULT_INTERVAL_MAX_SEC,
+          ...(options.image
+            ? {
+                illustrationType: 'image' as const,
+                imageKey: options.image.key,
+                imageBytes: options.image.bytes,
+              }
+            : {}),
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning()
+        .get();
+      if (options.sceneIds) setSoundScenes(inserted.id, options.sceneIds);
+      return inserted;
+    });
+  } catch (error) {
+    await removeFile(audioPath(fileKey));
+    throw error;
+  }
+  return soundFor(user.id, { ...row, addedCount: 0 }, 'owner');
+}
+
+/**
+ * Creates a sound linked to a file of a local folder: no copy and no storage used, its audio
+ * is served from the folder. Its name and details come from the file's tags, and its cover
+ * becomes the user's image, stored once per user even across a whole album.
+ */
+export async function createLinkedSound(
+  user: Awaited<ReturnType<typeof requireUser>>,
+  file: LocalFileRow,
+  name: string,
+): Promise<Sound> {
+  const where = localFilePath(file);
+  if (!where || !existsSync(join(where.root, ...where.relPath.split('/')))) {
+    forgetLocalFile(file.id);
+    throw new AppError(404, 'file_missing', 'This file is gone from the server');
+  }
+
+  // The cover: the image of this user's already made from the same picture, else a new one.
+  let image: { key: string; bytes: number; isNew: boolean; cleanup?: () => Promise<void> } | undefined;
+  if (file.coverHash) {
+    const reused = db
+      .select({ key: images.key, bytes: images.bytes })
+      .from(images)
+      .where(and(eq(images.ownerId, user.id), eq(images.sourceHash, file.coverHash)))
+      .get();
+    if (reused) image = { ...reused, isNew: false };
+    else if (existsSync(coverPath(file.coverHash))) {
+      // Already a square webp of the image size: copied as is into the user's images.
+      try {
+        const key = randomUUID();
+        const target = imagePath(user.id, key);
+        await mkdir(dirname(target), { recursive: true });
+        await copyFile(coverPath(file.coverHash), target);
+        const { size } = await stat(target);
+        image = { key, bytes: size, isNew: true, cleanup: () => removeFile(target) };
+      } catch {
+        // A cover is a bonus: the sound is saved without one.
+      }
+    }
+  }
+
+  const now = new Date();
+  try {
+    const row = db.transaction(() => {
+      if (image?.isNew) {
+        db.insert(images)
+          .values({
+            key: image.key,
+            ownerId: user.id,
+            bytes: image.bytes,
+            sourceHash: file.coverHash,
+            createdAt: now,
+          })
+          .run();
+      }
+      return db
+        .insert(sounds)
+        .values({
+          id: randomUUID(),
+          ownerId: user.id,
+          name,
+          artists: file.artists,
+          album: file.album,
+          year: file.year,
+          fileKey: `local:${file.id}`,
+          localFileId: file.id,
+          mimeType: file.mimeType,
+          sizeBytes: file.sizeBytes,
+          durationSec: file.durationSec,
+          defaultMode: file.durationSec <= ONESHOT_MAX_SEC ? 'oneshot' : 'loop',
+          defaultVolume: DEFAULT_VOLUME,
+          intervalMinSec: DEFAULT_INTERVAL_MIN_SEC,
+          intervalMaxSec: DEFAULT_INTERVAL_MAX_SEC,
+          ...(image
+            ? { illustrationType: 'image' as const, imageKey: image.key, imageBytes: image.bytes }
+            : {}),
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning()
+        .get();
+    });
+    return soundFor(user.id, { ...row, addedCount: 0 }, 'owner');
+  } catch (error) {
+    await image?.cleanup?.();
+    throw error;
+  }
+}
+
+/**
+ * What the file says about itself in its tags (ID3, Vorbis comments, MP4 atoms…): a title for
+ * the name, the details a sound keeps, and the embedded cover. Nothing when the tags cannot be
+ * read: the upload goes on with the file name, as before.
+ */
+async function readTags(path: string): Promise<{
+  title?: string;
+  meta: Partial<Record<'artists' | 'year' | 'album', string>>;
+  cover?: Buffer;
+}> {
+  try {
+    const { common } = await parseFile(path, { duration: false, skipCovers: false });
+    const text = (value: string | number | undefined) => {
+      const clean = String(value ?? '')
+        .replace(/[\u0000-\u001f\u007f]/g, '')
+        .trim()
+        .slice(0, SOUND_META_MAX)
+        .trim();
+      return clean || undefined;
+    };
+    const artists = text((common.artists ?? (common.artist ? [common.artist] : [])).join(', '));
+    const year = text(common.year);
+    const album = text(common.album);
+    const title = text(common.title)?.slice(0, 100).trim();
+    const picture = common.picture?.find((p) => p.type === 'Cover (front)') ?? common.picture?.[0];
+    return {
+      title: title && nameSchema.safeParse(title).success ? title : undefined,
+      meta: {
+        ...(artists ? { artists } : {}),
+        ...(year ? { year } : {}),
+        ...(album ? { album } : {}),
+      },
+      cover: picture?.data ? Buffer.from(picture.data) : undefined,
+    };
+  } catch {
+    return { meta: {} };
+  }
 }
 
 /** Duration in seconds measured from the file itself, or null if it is not readable audio. */
@@ -276,14 +531,15 @@ export function soundsRoutes(app: FastifyInstance) {
       schema: {
         tags: ['sounds'],
         summary: 'Upload sound',
-        description: 'Uploads an audio file as a new sound. Multipart form with the audio in the "file" field.',
+        description:
+          'Uploads an audio file as a new sound. Multipart form with the audio in the "file" field. The file tags fill the name (unless given), artists, album and year, and an embedded cover becomes the sound image.',
         consumes: ['multipart/form-data'],
         body: {
           type: 'object',
           required: ['file'],
           properties: {
             file: { type: 'string', format: 'binary', description: 'Audio file (MP3, M4A, AAC, OGG, WAV, FLAC, WebM)' },
-            name: { type: 'string', description: 'Optional display name (defaults to filename)' },
+            name: { type: 'string', description: 'Optional display name (defaults to the tag title, else the filename)' },
             defaultMode: { type: 'string', enum: ['loop', 'oneshot', 'recurring'], description: 'Optional play mode override' },
             sceneIds: { type: 'string', description: 'Optional JSON array of scene IDs, e.g. ["id1","id2"]' },
           },
@@ -304,6 +560,7 @@ export function soundsRoutes(app: FastifyInstance) {
       if (!part) throw invalid('Expected multipart/form-data with a "file" part');
 
       const temp = await receiveUpload(part.file, limits.audioFileBytes);
+      let image: Awaited<ReturnType<typeof storeImage>> | undefined;
       try {
         const rawSceneIds = fieldText(part.fields.sceneIds);
         let sceneIdsInput: unknown;
@@ -319,60 +576,37 @@ export function soundsRoutes(app: FastifyInstance) {
         });
         if (fields.sceneIds) assertOwned(scenes, user.id, fields.sceneIds, 'sceneIds');
 
-        const type = detectAudioType(temp.head);
-        const durationSec = type ? await measureDuration(temp.path) : null;
-        if (!type || durationSec === null) {
-          throw new AppError(
-            415,
-            'unsupported_type',
-            'Not a readable audio file. Accepted: MP3, M4A, AAC, OGG, WAV, FLAC, WebM',
-          );
-        }
-        if (durationSec > limits.audioDurationSec) {
-          throw new AppError(
-            400,
-            'duration_too_long',
-            `Audio is longer than ${limits.audioDurationSec} seconds`,
-          );
-        }
-        if (storageUsed(user.id) + temp.sizeBytes > limits.storageBytes) {
-          throw new AppError(400, 'quota_exceeded', 'Storage limit reached');
+        // The file's own tags fill the name and details, and its cover becomes the sound's
+        // image, stored exactly like an image upload. The cover is a bonus: a sound is saved
+        // without one when it is not a readable image.
+        const tags = await readTags(temp.path);
+        if (tags.cover) {
+          try {
+            image = await storeImage(
+              Readable.from([tags.cover]),
+              user.limitImageFileBytes ?? 5 * 1024 * 1024,
+              user.id,
+            );
+          } catch (error) {
+            request.log.warn({ err: error }, 'Embedded cover not saved');
+          }
         }
 
-        const fileKey = await storeAudio(temp, user.id, type.ext);
-        const defaultMode: PlayMode =
-          fields.defaultMode ?? (durationSec <= ONESHOT_MAX_SEC ? 'oneshot' : 'loop');
-        const now = new Date();
-        let row: SoundRow;
-        try {
-          row = db.transaction(() => {
-            const inserted = db
-              .insert(sounds)
-              .values({
-                id: randomUUID(),
-                ownerId: user.id,
-                name: fields.name ?? nameFromFilename(part.filename),
-                fileKey,
-                mimeType: type.mime,
-                sizeBytes: temp.sizeBytes,
-                durationSec,
-                defaultMode,
-                defaultVolume: DEFAULT_VOLUME,
-                intervalMinSec: DEFAULT_INTERVAL_MIN_SEC,
-                intervalMaxSec: DEFAULT_INTERVAL_MAX_SEC,
-                createdAt: now,
-                updatedAt: now,
-              })
-              .returning()
-              .get();
-            if (fields.sceneIds) setSoundScenes(inserted.id, fields.sceneIds);
-            return inserted;
-          });
-        } catch (error) {
-          await removeFile(audioPath(fileKey));
-          throw error;
-        }
-        return reply.code(201).send(soundFor(user.id, { ...row, addedCount: 0 }, 'owner'));
+        const sound = await createSoundFromTemp(
+          user,
+          temp,
+          fields.name ?? tags.title ?? nameFromFilename(part.filename),
+          {
+            mode: fields.defaultMode,
+            sceneIds: fields.sceneIds,
+            meta: tags.meta,
+            ...(image ? { image: { key: image.key, bytes: image.bytes } } : {}),
+          },
+        );
+        return reply.code(201).send(sound);
+      } catch (error) {
+        await image?.cleanup();
+        throw error;
       } finally {
         // Already moved on success; this only cleans up after a rejection.
         await removeFile(temp.path);
@@ -561,7 +795,8 @@ export function soundsRoutes(app: FastifyInstance) {
     if (access !== 'owner') throw forbidden('Only the owner of this sound can delete it');
     db.delete(sounds).where(eq(sounds.id, row.id)).run();
     prune();
-    await removeFile(audioPath(row.fileKey));
+    // A linked sound's audio is a file of a local folder: it stays where it is.
+    if (row.localFileId === null) await removeFile(audioPath(row.fileKey));
     await releaseImages([row.imageKey]);
     return reply.code(204).send();
   });
@@ -585,6 +820,20 @@ export function soundsRoutes(app: FastifyInstance) {
     const { id } = request.params as { id: string };
     const row = db.select().from(sounds).where(eq(sounds.id, id)).get();
     if (!row || (row.ownerId !== user.id && !row.isPublic)) throw notFound('Sound');
+    if (row.localFileId !== null) {
+      // A linked file is served from its folder. One found gone is dropped from the index
+      // at once, so the sound shows as unavailable without waiting for the next scan.
+      const file = localFile(row.localFileId);
+      const where = file ? localFilePath(file) : null;
+      if (!file || !where || !existsSync(join(where.root, ...where.relPath.split('/')))) {
+        if (file) forgetLocalFile(file.id);
+        throw new AppError(404, 'file_missing', 'The file of this sound is gone from the server');
+      }
+      // The file may change on disk: the browser checks it again instead of keeping it a year.
+      reply.header('cache-control', 'private, no-cache');
+      reply.type(row.mimeType);
+      return reply.sendFile(where.relPath, where.root, { cacheControl: false });
+    }
     reply.header('cache-control', 'private, max-age=31536000, immutable');
     reply.type(row.mimeType);
     return reply.sendFile(row.fileKey, { cacheControl: false });

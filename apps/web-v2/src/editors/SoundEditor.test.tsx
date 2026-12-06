@@ -555,7 +555,7 @@ describe('SoundEditor removing an added sound from the library', () => {
   const added = makeSound({ id: 's1', access: 'added', ownerName: 'Grace', isPublic: true });
   const REMOVE = 'Remove from my library';
   const BLOCKED =
-    'Mixes you added from the Library use this sound. They are not yours and need it, so it stays until you remove them:';
+    'Mixes you added from Discover use this sound. They are not yours and need it, so it stays until you remove them:';
   const addedMix = (id: string, name: string, over: Partial<Mix> = {}) =>
     makeMix({
       id,

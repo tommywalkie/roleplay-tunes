@@ -124,6 +124,7 @@ Reuse these. Primitives are in `components/ui.tsx`; the rest in `components/`, `
 | `SoundDetails`, `MixContents` | Sound metadata, a mix's stack of pictures |
 | `LimitFields`, `LicenseField`, `TextArea`, `VisibilityField` | Editor fields |
 | `RulesEditor`, `RulesCard` | The server-rules text (lazy) and its read-only card |
+| `ToastProvider`, `useToast` | Short messages at the top right, above every dialog (react-toastify): `success` confirms what the user just did, `error` says what failed |
 
 ### Dialogs and editors
 
@@ -132,6 +133,7 @@ Reuse these. Primitives are in `components/ui.tsx`; the rest in `components/`, `
 | `Dialog` | The dialog shell (stacks — see [`platform.md`](platform.md)) |
 | `InstallDialog`, `TermsDialog`, `ChangelogDialog`, `ContactDialog`, `PrivacyDialog`, `CreditsDialog` | Product dialogs |
 | `PausesDialog`, `ContactMessageDialog`, `UserDialog` | Random-gaps suggestions, a contact message, an admin user |
+| `LocalSourceDialog`, `FolderPickerDialog` | A local folder's editor, and the server folder browser |
 | `SoundEditor`, `MixEditor`, `SceneEditor` | The item editors |
 | `LoopEditorDialog`, `UploadDialog` | The waveform loop editor, and the multi-file upload |
 

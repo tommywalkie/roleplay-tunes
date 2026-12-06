@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlayerProvider, usePlayer } from '../audio/player';
@@ -21,14 +22,16 @@ function StartRain() {
 function setup() {
   const fake = makeFakeEngine();
   render(
-    <I18nProvider initial="en">
-      <ToastProvider>
-        <PlayerProvider sounds={[rain]} engine={fake.engine}>
-          <StartRain />
-          <PlayerPanel sounds={[rain]} />
-        </PlayerProvider>
-      </ToastProvider>
-    </I18nProvider>,
+    <QueryClientProvider client={new QueryClient()}>
+      <I18nProvider initial="en">
+        <ToastProvider>
+          <PlayerProvider sounds={[rain]} engine={fake.engine}>
+            <StartRain />
+            <PlayerPanel sounds={[rain]} />
+          </PlayerProvider>
+        </ToastProvider>
+      </I18nProvider>
+    </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole('button', { name: 'Start rain' }));
   const panel = within(screen.getByRole('complementary', { name: 'Now playing' }));

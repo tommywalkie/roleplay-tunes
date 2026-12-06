@@ -1,13 +1,16 @@
-import type { Sound } from '@dnd/shared';
+import type { Category, Sound } from '@dnd/shared';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { keys } from '../api/hooks';
 import { I18nProvider } from '../i18n';
 import { makeMix, makeSound } from '../test/fixtures';
 import {
   activeFilterCount,
   applyFilters,
   DEFAULT_FILTERS,
+  pageSizeOf,
   readView,
   useListView,
   ViewControl,
@@ -27,54 +30,87 @@ afterEach(() => {
 });
 
 describe('readView', () => {
-  const save = (value: string) => localStorage.setItem('ambiance.view.sounds', value);
+  const save = (value: string) => localStorage.setItem('roleplay-tunes.view.library', value);
 
   it('falls back to the defaults with nothing saved', () => {
-    expect(readView('sounds')).toEqual({ layout: 'classic', filters: DEFAULT_FILTERS });
+    expect(readView('library')).toEqual({ layout: 'classic', filters: DEFAULT_FILTERS, pageSize: 'auto', kind: 'all' });
   });
 
   it('falls back to the defaults on unreadable JSON', () => {
     save('{not json');
-    expect(readView('sounds')).toEqual({ layout: 'classic', filters: DEFAULT_FILTERS });
+    expect(readView('library')).toEqual({ layout: 'classic', filters: DEFAULT_FILTERS, pageSize: 'auto', kind: 'all' });
   });
 
   it('replaces an unknown layout and non-boolean filter values with the defaults', () => {
     save(JSON.stringify({ layout: 'mosaic', filters: { ownedOnly: 'yes', hideCopyrighted: null } }));
-    expect(readView('sounds')).toEqual({ layout: 'classic', filters: DEFAULT_FILTERS });
+    expect(readView('library')).toEqual({ layout: 'classic', filters: DEFAULT_FILTERS, pageSize: 'auto', kind: 'all' });
   });
 
   it('keeps valid saved values, per page', () => {
     save(JSON.stringify({ layout: 'list', filters: { ownedOnly: true, hideCopyrighted: true } }));
-    expect(readView('sounds')).toEqual({
+    expect(readView('library')).toEqual({
       layout: 'list',
       filters: { ownedOnly: true, hideCopyrighted: true },
+      pageSize: 'auto',
+      kind: 'all',
     });
     // The other page keeps its own view.
-    expect(readView('mixes')).toEqual({ layout: 'classic', filters: DEFAULT_FILTERS });
+    expect(readView('discover')).toEqual({ layout: 'classic', filters: DEFAULT_FILTERS, pageSize: 'auto', kind: 'all' });
   });
 
   it('keeps a saved tiny layout', () => {
     save(JSON.stringify({ layout: 'tiny', filters: DEFAULT_FILTERS }));
-    expect(readView('sounds')).toEqual({ layout: 'tiny', filters: DEFAULT_FILTERS });
+    expect(readView('library')).toEqual({ layout: 'tiny', filters: DEFAULT_FILTERS, pageSize: 'auto', kind: 'all' });
   });
 
   it('keeps the valid parts of a partly valid view', () => {
     localStorage.setItem(
-      'ambiance.view.mixes',
+      'roleplay-tunes.view.discover',
       JSON.stringify({ layout: 'compact', filters: { ownedOnly: 'no', hideCopyrighted: true } }),
     );
-    expect(readView('mixes')).toEqual({
+    expect(readView('discover')).toEqual({
       layout: 'compact',
       filters: { ownedOnly: false, hideCopyrighted: true },
+      pageSize: 'auto',
+      kind: 'all',
     });
   });
 
   it('ignores a saved value of the old through-mix filter', () => {
     save(JSON.stringify({ layout: 'list', filters: { ownedOnly: true, throughMix: false, hideCopyrighted: false } }));
-    expect(readView('sounds')).toEqual({
+    expect(readView('library')).toEqual({
       layout: 'list',
       filters: { ownedOnly: true, hideCopyrighted: false },
+      pageSize: 'auto',
+      kind: 'all',
     });
+  });
+
+  it('keeps a saved kind, and replaces an unknown one with all', () => {
+    save(JSON.stringify({ layout: 'list', filters: DEFAULT_FILTERS, kind: 'sounds' }));
+    expect(readView('library').kind).toBe('sounds');
+    save(JSON.stringify({ layout: 'list', filters: DEFAULT_FILTERS, kind: 'scenes' }));
+    expect(readView('library').kind).toBe('all');
+  });
+
+  it('keeps a saved page size, and replaces an unknown one with auto', () => {
+    save(JSON.stringify({ layout: 'list', filters: DEFAULT_FILTERS, pageSize: '50' }));
+    expect(readView('library').pageSize).toBe('50');
+    save(JSON.stringify({ layout: 'list', filters: DEFAULT_FILTERS, pageSize: 'all' }));
+    expect(readView('library').pageSize).toBe('all');
+    save(JSON.stringify({ layout: 'list', filters: DEFAULT_FILTERS, pageSize: 37 }));
+    expect(readView('library').pageSize).toBe('auto');
+  });
+});
+
+describe('pageSizeOf', () => {
+  it('gives the fitted size for auto, the number for a fixed size, and every item for all', () => {
+    expect(pageSizeOf('auto', 18, 200)).toBe(18);
+    expect(pageSizeOf('10', 18, 200)).toBe(10);
+    expect(pageSizeOf('50', 18, 200)).toBe(50);
+    expect(pageSizeOf('all', 18, 200)).toBe(200);
+    // An empty list still has a page of one, never zero.
+    expect(pageSizeOf('all', 18, 0)).toBe(1);
   });
 });
 
@@ -138,25 +174,96 @@ describe('applyFilters', () => {
 
 describe('ViewControl', () => {
   function Harness() {
-    const view = useListView('sounds');
+    const view = useListView('library');
     return (
       <>
         <ViewControl view={view} />
         <output data-testid="layout">{view.layout}</output>
+        <output data-testid="kind">{`${view.kind} ${view.shows('sounds')} ${view.shows('mixes')}`}</output>
+        <output data-testid="categories">{view.categoryIds.join(',')}</output>
       </>
     );
   }
 
-  // jsdom has no matchMedia; the menu reads it once to choose between drop-down and panel.
-  beforeEach(() => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query }));
+  const category = (id: string, name: string): Category => ({
+    id,
+    name,
+    color: '#336699',
+    icon: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
   });
 
-  function setup() {
+  it('holds the category filter, counted as one filter and cleared by Reset', async () => {
+    const { user, open, badge } = setup([category('c1', 'Forest'), category('c2', 'Tavern')]);
+    let panel = await open();
+    const group = panel.getByRole('group', { name: 'Filter by category' });
+    await user.click(within(group).getByRole('button', { name: 'Forest' }));
+    await user.click(within(group).getByRole('button', { name: 'Tavern' }));
+    expect(screen.getByTestId('categories')).toHaveTextContent('c1,c2');
+    expect(badge()).toHaveTextContent('1');
+    panel = within(screen.getByRole('dialog', { name: 'Display and filters' }));
+    await user.click(panel.getByRole('button', { name: 'Reset filters' }));
+    expect(screen.getByTestId('categories')).toHaveTextContent('');
+    expect(badge()).toBeNull();
+  });
+
+  it('narrows to one kind of item, counted as one filter, saved, and put back to All by Reset', async () => {
+    const { user, open, badge } = setup();
+    const panel = await open();
+    const kind = panel.getByRole('radiogroup', { name: 'Kind of item' });
+    expect(within(kind).getAllByRole('radio').map((r) => r.textContent)).toEqual([
+      'All',
+      'Sounds',
+      'Mixes',
+    ]);
+    expect(screen.getByTestId('kind')).toHaveTextContent('all true true');
+    await user.click(within(kind).getByRole('radio', { name: 'Mixes' }));
+    expect(screen.getByTestId('kind')).toHaveTextContent('mixes false true');
+    expect(badge()).toHaveTextContent('1');
+    expect(JSON.parse(localStorage.getItem('roleplay-tunes.view.library')!).kind).toBe('mixes');
+    await user.click(panel.getByRole('button', { name: 'Reset filters' }));
+    expect(screen.getByTestId('kind')).toHaveTextContent('all true true');
+    expect(badge()).toBeNull();
+  });
+
+  it('shows no category filter while the user has no category', async () => {
+    const { open } = setup();
+    const panel = await open();
+    expect(panel.queryByRole('group', { name: 'Filter by category' })).toBeNull();
+    expect(panel.queryByRole('heading', { name: 'Categories' })).toBeNull();
+  });
+
+  it('labels every section of the panel', async () => {
+    const { open } = setup([category('c1', 'Forest')]);
+    const panel = await open();
+    expect(panel.getAllByRole('heading').map((h) => h.textContent)).toEqual([
+      'Display',
+      'Items per page',
+      'Kind of item',
+      'Categories',
+      'Other filters',
+    ]);
+  });
+
+  // jsdom has no matchMedia; the menu keeps one to choose between drop-down and panel.
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  });
+
+  function setup(categories: Category[] = []) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(keys.categories, categories);
     const result = render(
-      <I18nProvider initial="en">
-        <Harness />
-      </I18nProvider>,
+      <QueryClientProvider client={client}>
+        <I18nProvider initial="en">
+          <Harness />
+        </I18nProvider>
+      </QueryClientProvider>,
     );
     const user = userEvent.setup();
     const gear = () => screen.getByRole('button', { name: /^Display and filters/ });
@@ -254,17 +361,26 @@ describe('ViewControl', () => {
     const panel = await first.open();
     await first.user.click(panel.getByRole('radio', { name: /^Compact/ }));
     await first.user.click(panel.getByRole('switch', { name: /^Hide copyrighted sounds/ }));
-    expect(JSON.parse(localStorage.getItem('ambiance.view.sounds')!)).toEqual({
+    const perPage = panel.getByRole('radiogroup', { name: 'Items per page' });
+    expect(within(perPage).getByRole('radio', { name: 'Auto' })).toHaveAttribute('aria-checked', 'true');
+    await first.user.click(within(perPage).getByRole('radio', { name: '20' }));
+    expect(JSON.parse(localStorage.getItem('roleplay-tunes.view.library')!)).toEqual({
       layout: 'compact',
       filters: { ownedOnly: false, hideCopyrighted: true },
+      pageSize: '20',
+      kind: 'all',
     });
     first.unmount();
 
     const second = setup();
     expect(screen.getByTestId('layout')).toHaveTextContent('compact');
+    // A page size is a display choice, not a filter: the badge still counts one.
     expect(second.badge()).toHaveTextContent('1');
     const again = await second.open();
     expect(again.getByRole('radio', { name: /^Compact/ })).toHaveAttribute('aria-checked', 'true');
+    expect(
+      within(again.getByRole('radiogroup', { name: 'Items per page' })).getByRole('radio', { name: '20' }),
+    ).toHaveAttribute('aria-checked', 'true');
     expect(again.getByRole('switch', { name: /^Hide copyrighted sounds/ })).toHaveAttribute(
       'aria-checked',
       'true',

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { LOCALES as SHARED_LOCALES, type Locale as SharedLocale } from '@dnd/shared';
 import { ApiError } from '../api/client';
+import { STORAGE_PREFIX } from '../storageMigration';
 import { en, type MessageKey, type Messages } from './en';
 import { fr } from './fr';
 
@@ -10,7 +11,7 @@ export type Locale = SharedLocale;
 export const LOCALE_NAMES: Record<Locale, string> = { en: 'English', fr: 'Français' };
 
 const MESSAGES: Record<Locale, Messages> = { en, fr };
-const STORAGE_KEY = 'ambiance.locale';
+const STORAGE_KEY = `${STORAGE_PREFIX}locale`;
 
 type Vars = Record<string, string | number>;
 /** Base of a plural pair: `count.sounds` for `count.sounds_one` / `count.sounds_other`. */

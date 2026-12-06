@@ -30,6 +30,37 @@ The auth library serves its own routes — see [`auth.md`](auth.md).
 The release notes, the rules, and the contact form (rate-limited and honeypot-checked) — see
 [`content.md`](content.md).
 
+## Discover and libraries
+
+`GET /api/discover` is the catalog of every public sound and mix, each with the caller's relation
+to it (`available`, `added`, or `owner`). `PUT` and `DELETE` on `/api/library/sounds/:id` and
+`/api/library/mixes/:id` add a public item to the caller's own library or take it back out (see
+[`sharing.md`](sharing.md)).
+
+## Downloaders
+
+The `/api/downloaders` routes go through the **plugin system** (see [`plugins.md`](plugins.md)):
+list the loaded plugins with what they offer and the functions they export, then per plugin its
+latest entries, a search, its albums, one album with its tracks, one track's details, a track's
+preview (streamed, with `Range` passed on), a cover for a plugin that serves its own, and a
+download. Listings are paged by an opaque cursor the plugin chooses. Album and track ids are the
+plugin's own and come back as they were given.
+
+A download saves the track as a new sound of the caller, exactly like an upload of theirs, with
+the details and cover the source gives. A plugin failure, timeout or provider error is answered as
+`provider_error`; an upload refusal (quota, type, duration) keeps its own code.
+
+Administrators list every plugin folder (loaded or not, with the reason), set a plugin's
+variables, and reload the plugins folder without restarting the server.
+
+**Local folders** are listed among the downloaders as sources of kind `local`, and answer the same
+routes (latest, albums, album, search, track, preview, save) from the server's index of the folder
+instead of a plugin. Saving a track creates a linked sound rather than an upload. A linked sound
+whose file is gone is marked unavailable, and its audio answers `file_missing`. Administrators
+add (an existing absolute folder, once), edit (name, description, picture; never the path),
+remove and rescan local folders, and browse the server's folders to pick one. Scans run in the
+background, at start and on demand.
+
 ## Images
 
 An icon is sent by its id; an image is uploaded separately as a multipart request.

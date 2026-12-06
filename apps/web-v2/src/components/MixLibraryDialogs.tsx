@@ -4,6 +4,7 @@ import { AlertTriangle } from 'lucide-react';
 import { useLibraryEntry } from '../api/hooks';
 import { Dialog } from './Dialog';
 import { MixContents } from './MixContents';
+import { useToast } from './Toasts';
 import { Button, ErrorNote, Icon } from './ui';
 import { useI18n } from '../i18n';
 
@@ -62,6 +63,7 @@ export function AddMixDialog({
   onClose: () => void;
 }) {
   const { t, tn, errorText } = useI18n();
+  const toast = useToast();
   const entry = useLibraryEntry('mixes');
   const sounds = useLibraryEntry('sounds');
   const pending = entry.isPending || sounds.isPending;
@@ -80,6 +82,7 @@ export function AddMixDialog({
         // The mix is added either way: it already gives use of its sounds.
       }
     }
+    toast(t('toast.libraryAdded', { name: mix.name }), 'success');
     onClose();
   };
 
@@ -145,6 +148,7 @@ export function RemoveMixDialog({
   onClose: () => void;
 }) {
   const { t, tn, errorText } = useI18n();
+  const toast = useToast();
   const entry = useLibraryEntry('mixes');
   const sounds = useLibraryEntry('sounds');
   const pending = entry.isPending || sounds.isPending;
@@ -166,6 +170,7 @@ export function RemoveMixDialog({
         // The mix is gone either way; a sound that refused stays in the library.
       }
     }
+    toast(t('toast.libraryRemoved', { name: mix.name }), 'success');
     onClose();
   };
 

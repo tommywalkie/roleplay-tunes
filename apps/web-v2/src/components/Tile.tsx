@@ -37,6 +37,8 @@ interface TileProps {
   compact?: boolean;
   /** A narrow tile, as tall as a compact one: picture and name only, and no corner button. */
   tiny?: boolean;
+  /** A dead link (its file is gone): greyed out, details kept. */
+  unavailable?: boolean;
 }
 
 const SURFACE =
@@ -62,6 +64,7 @@ export function Tile({
   menu,
   compact = false,
   tiny = false,
+  unavailable = false,
 }: TileProps) {
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const closeMenu = useCallback(() => setMenuAnchor(null), []);
@@ -69,7 +72,12 @@ export function Tile({
   // A 70px band on phones, so more tiles fit; 4:3 from tablet width. Every display shares it,
   // so a tiny tile is exactly as tall as a compact one, only narrower.
   const picture = (
-    <span className="relative block h-[70px] overflow-hidden bg-deep/40 md:h-auto md:aspect-[4/3]">
+    <span
+      className={cx(
+        'relative block h-[70px] overflow-hidden bg-deep/40 md:h-auto md:aspect-[4/3]',
+        unavailable && 'opacity-45 grayscale',
+      )}
+    >
       <Illustration value={illustration} fallback={fallback} lit={active} tile />
       {hasImage && active && <span className="absolute inset-0 bg-lamp/10" aria-hidden />}
     </span>
@@ -80,7 +88,12 @@ export function Tile({
       {/* One line, cut if long, on the same 20px line as the other tiles' names. */}
       <span className="flex items-center gap-1.5 px-2 pt-1 pb-1.5">
         <Lamp on={active} />
-        <span className="min-w-0 flex-1 truncate text-[12px] leading-5 font-medium text-ink">
+        <span
+          className={cx(
+            'min-w-0 flex-1 truncate text-[12px] leading-5 font-medium',
+            unavailable ? 'text-ink-3' : 'text-ink',
+          )}
+        >
           {name}
         </span>
       </span>
@@ -90,7 +103,14 @@ export function Tile({
       {picture}
       <span className={cx('flex items-center gap-2 px-3 pt-1', compact && 'pb-1.5')}>
         <Lamp on={active} />
-        <span className="truncate text-[14px] leading-5 font-medium text-ink">{name}</span>
+        <span
+          className={cx(
+            'truncate text-[14px] leading-5 font-medium',
+            unavailable ? 'text-ink-3' : 'text-ink',
+          )}
+        >
+          {name}
+        </span>
       </span>
     </>
   );

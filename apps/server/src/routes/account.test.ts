@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import sharp from 'sharp';
-import type { Library, Me, Mix, Sound } from '@dnd/shared';
+import type { DiscoverCatalog, Me, Mix, Sound } from '@dnd/shared';
 import { buildApp } from '../app.js';
 import { config } from '../config.js';
 import { db } from '../db/index.js';
@@ -119,7 +119,7 @@ describe('PATCH /api/me', () => {
     await call(app, owner, 'PATCH', `/api/sounds/${sound.id}`, { isPublic: true });
     await call(app, owner, 'PATCH', '/api/me', { name: 'Nightjar' });
     const other = await signUp(app);
-    const library = (await call(app, other, 'GET', '/api/library')).json();
+    const library = (await call(app, other, 'GET', '/api/discover')).json();
     const shared = library.sounds.find((s: { id: string }) => s.id === sound.id);
     expect(shared.ownerName).toBe('Nightjar');
   });
@@ -487,7 +487,7 @@ describe('profile picture', () => {
     });
     const plainSound = await publicSound(plain, 'Drum');
 
-    const library = (await call(app, viewer, 'GET', '/api/library')).json() as Library;
+    const library = (await call(app, viewer, 'GET', '/api/discover')).json() as DiscoverCatalog;
     expect(library.sounds.find((s) => s.id === sound.id)?.ownerAvatarUrl).toBe(avatar);
     expect(library.mixes.find((m) => m.id === mix.id)?.ownerAvatarUrl).toBe(avatar);
     expect(library.sounds.find((s) => s.id === plainSound.id)?.ownerAvatarUrl).toBeNull();

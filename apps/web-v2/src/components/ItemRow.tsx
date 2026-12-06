@@ -7,7 +7,7 @@ import { Thumb } from './Illustration';
 import { FALLBACK_ICONS, MODE_ICONS, MODE_LABELS } from './kinds';
 import { LicenseBadge } from './LicenseBadge';
 import { OwnerBadge } from './OwnerBadge';
-import { IconButton, Lamp } from './ui';
+import { cx, IconButton, Lamp } from './ui';
 
 /**
  * One item as a row: a picture, its name over what it is, and a right-hand group holding the
@@ -33,6 +33,7 @@ export function ItemRow({
   playing,
   onPlay,
   action,
+  unavailable = false,
 }: {
   name: string;
   illustration: Illustration;
@@ -52,6 +53,8 @@ export function ItemRow({
   onPlay: () => void;
   /** The item's own action: add, remove, or its menu. */
   action: ReactNode;
+  /** A dead link (its file is gone): greyed out, details kept. */
+  unavailable?: boolean;
 }) {
   const { t } = useI18n();
 
@@ -62,12 +65,16 @@ export function ItemRow({
         fallback={fallback}
         lit={playing}
         size="size-12 md:size-14"
-        className="shrink-0"
+        className={cx('shrink-0', unavailable && 'opacity-45 grayscale')}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-center gap-2">
           <Lamp on={playing} />
-          <span className="truncate text-[15px] leading-6 font-medium">{name}</span>
+          <span
+            className={cx('truncate text-[15px] leading-6 font-medium', unavailable && 'text-ink-3')}
+          >
+            {name}
+          </span>
         </span>
         <span className="flex h-5 min-w-0 items-center gap-3 text-[13px] leading-5 text-ink-3">
           {what}

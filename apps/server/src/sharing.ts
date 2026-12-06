@@ -13,6 +13,7 @@ import {
   images,
   libraryMixes,
   librarySounds,
+  localSources,
   mixVolumes,
   mixes,
   scenes,
@@ -466,7 +467,8 @@ export function canSeeImage(userId: string, key: string): boolean {
       `SELECT 1 FROM sounds WHERE imageKey = @k AND (ownerId = @u OR isPublic = 1)
        UNION ALL SELECT 1 FROM mixes WHERE imageKey = @k AND (ownerId = @u OR isPublic = 1)
        UNION ALL SELECT 1 FROM scenes WHERE imageKey = @k AND ownerId = @u
-       UNION ALL SELECT 1 FROM users WHERE avatarKey = @k LIMIT 1`,
+       UNION ALL SELECT 1 FROM users WHERE avatarKey = @k
+       UNION ALL SELECT 1 FROM local_sources WHERE imageKey = @k LIMIT 1`,
     )
     .get({ k: key, u: userId });
   return shown !== undefined;
@@ -487,7 +489,8 @@ export async function releaseImages(keys: (string | null | undefined)[]) {
         `SELECT 1 FROM sounds WHERE imageKey = @k
          UNION ALL SELECT 1 FROM mixes WHERE imageKey = @k
          UNION ALL SELECT 1 FROM scenes WHERE imageKey = @k
-         UNION ALL SELECT 1 FROM users WHERE avatarKey = @k LIMIT 1`,
+         UNION ALL SELECT 1 FROM users WHERE avatarKey = @k
+         UNION ALL SELECT 1 FROM local_sources WHERE imageKey = @k LIMIT 1`,
       )
       .get({ k: key });
     if (used) continue;
@@ -510,4 +513,6 @@ export function detachImagesOf(userId: string) {
       .where(and(sql`${table.imageKey} IN ${keys}`, sql`${table.ownerId} != ${userId}`))
       .run();
   }
+  // A local folder's image belongs to the administrator who set it.
+  db.update(localSources).set(cleared).where(sql`${localSources.imageKey} IN ${keys}`).run();
 }

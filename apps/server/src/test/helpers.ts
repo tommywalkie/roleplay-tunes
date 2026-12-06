@@ -1,6 +1,7 @@
 /** Helpers shared by the API test files. */
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, InjectOptions } from 'fastify';
+import sharp from 'sharp';
 import { expect } from 'vitest';
 import type { Mix, Scene, Sound } from '@dnd/shared';
 
@@ -74,6 +75,66 @@ export function wavFile(durationSec = 1, sampleRate = 8000): Buffer {
   header.write('data', 36, 'latin1');
   header.writeUInt32LE(dataBytes, 40);
   return Buffer.concat([header, Buffer.alloc(dataBytes)]);
+}
+
+/**
+ * A WAV carrying an ID3v2.3 tag in an `id3 ` chunk, as music players write it: any of title,
+ * artist, album, year and track number, and a small red cover when `cover` is set (`coverColor`
+ * gives another picture).
+ */
+export async function taggedWavFile(
+  tags: {
+    title?: string;
+    artist?: string;
+    album?: string;
+    year?: string;
+    track?: number;
+    cover?: boolean;
+    coverColor?: { r: number; g: number; b: number };
+  },
+  durationSec = 1,
+): Promise<Buffer> {
+  const frame = (id: string, data: Buffer) => {
+    const header = Buffer.alloc(10);
+    header.write(id, 0, 'latin1');
+    header.writeUInt32BE(data.length, 4);
+    return Buffer.concat([header, data]);
+  };
+  const text = (id: string, value: string) =>
+    frame(id, Buffer.concat([Buffer.from([0]), Buffer.from(value, 'latin1')]));
+  const frames: Buffer[] = [];
+  if (tags.title) frames.push(text('TIT2', tags.title));
+  if (tags.artist) frames.push(text('TPE1', tags.artist));
+  if (tags.album) frames.push(text('TALB', tags.album));
+  if (tags.year) frames.push(text('TYER', tags.year));
+  if (tags.track !== undefined) frames.push(text('TRCK', String(tags.track)));
+  if (tags.cover) {
+    const cover = await sharp({
+      create: { width: 8, height: 8, channels: 3, background: tags.coverColor ?? { r: 200, g: 40, b: 40 } },
+    })
+      .png()
+      .toBuffer();
+    frames.push(
+      frame(
+        'APIC',
+        Buffer.concat([Buffer.from([0]), Buffer.from('image/png\0', 'latin1'), Buffer.from([3, 0]), cover]),
+      ),
+    );
+  }
+  const body = Buffer.concat(frames);
+  const size = body.length;
+  const tag = Buffer.concat([
+    Buffer.from([0x49, 0x44, 0x33, 3, 0, 0]),
+    // A synchsafe size: 7 bits per byte.
+    Buffer.from([(size >> 21) & 0x7f, (size >> 14) & 0x7f, (size >> 7) & 0x7f, size & 0x7f]),
+    body,
+  ]);
+  const chunk = Buffer.alloc(8);
+  chunk.write('id3 ', 0, 'latin1');
+  chunk.writeUInt32LE(tag.length, 4);
+  const wav = Buffer.concat([wavFile(durationSec), chunk, tag]);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  return wav;
 }
 
 /** Builds a multipart/form-data body: text fields first, then the file part. */

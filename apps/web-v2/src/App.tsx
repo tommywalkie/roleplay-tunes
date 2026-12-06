@@ -4,16 +4,18 @@ import { Button, ErrorNote, Spinner } from './components/ui';
 import { useI18n } from './i18n';
 import { AppShell } from './layout/AppShell';
 import { AdminPage } from './pages/AdminPage';
+import { AlbumPage } from './pages/AlbumPage';
 import { CategoriesPage } from './pages/CategoriesPage';
+import { DiscoverPage } from './pages/DiscoverPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { LoginPage } from './pages/LoginPage';
 import { ProfilePage } from './pages/ProfilePage';
+import { PublicSourcePage } from './pages/PublicSourcePage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
-import { MixesPage } from './pages/MixesPage';
 import { ScenePage } from './pages/ScenePage';
 import { ScenesPage } from './pages/ScenesPage';
 import { SettingsPage } from './pages/SettingsPage';
-import { SoundsPage } from './pages/SoundsPage';
+import { SourceFeaturePage, SourcePage } from './pages/SourcePage';
 
 /**
  * Signed out: the sign-in page. Signed in: the board, whatever the address.
@@ -55,9 +57,21 @@ export function App() {
           {user.role === 'admin' && <Route path="/admin" element={<AdminPage me={user} />} />}
           <Route path="/scenes" element={<ScenesPage me={user} />} />
           <Route path="/scenes/:id" element={<ScenePage me={user} />} />
-          <Route path="/mixes" element={<MixesPage me={user} />} />
-          <Route path="/sounds" element={<SoundsPage me={user} />} />
-          <Route path="/library" element={<LibraryPage />} />
+          <Route path="/library" element={<LibraryPage me={user} />} />
+          {/* The old addresses of the two lists the Library merged. */}
+          <Route path="/sounds" element={<Navigate to="/library" replace />} />
+          <Route path="/mixes" element={<Navigate to="/library" replace />} />
+          <Route path="/discover" element={<DiscoverPage />} />
+          <Route path="/discover/public" element={<PublicSourcePage />} />
+          <Route path="/discover/sources/:id" element={<SourcePage />} />
+          {(['latest', 'albums', 'search'] as const).map((feature) => (
+            <Route
+              key={feature}
+              path={`/discover/sources/:id/${feature}`}
+              element={<SourceFeaturePage feature={feature} />}
+            />
+          ))}
+          <Route path="/discover/sources/:id/albums/:albumId" element={<AlbumPage />} />
           <Route path="/categories" element={<CategoriesPage />} />
           <Route path="/profile" element={<ProfilePage me={user} />} />
           <Route path="/settings" element={<SettingsPage me={user} />} />

@@ -5,7 +5,7 @@ import {
   SYNONYM_MAX,
   SYNONYMS_PER_ITEM,
   type Category,
-  type Library,
+  type DiscoverCatalog,
   type Mix,
   type Scene,
   type Sound,
@@ -37,8 +37,8 @@ const mixOf = async (user: TestUser, id: string): Promise<Mix> =>
   (await call(app, user, 'GET', `/api/mixes/${id}`)).json();
 const sceneOf = async (user: TestUser, id: string): Promise<Scene> =>
   (await call(app, user, 'GET', `/api/scenes/${id}`)).json();
-const library = async (user: TestUser): Promise<Library> =>
-  (await call(app, user, 'GET', '/api/library')).json();
+const library = async (user: TestUser): Promise<DiscoverCatalog> =>
+  (await call(app, user, 'GET', '/api/discover')).json();
 const synonymsOf = async (user: TestUser): Promise<string[]> =>
   (await call(app, user, 'GET', '/api/synonyms')).json();
 const categoriesOf = async (user: TestUser): Promise<Category[]> =>

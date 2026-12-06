@@ -33,9 +33,21 @@ const SETTINGS = [
   'SMTP_USER',
   'SMTP_PASSWORD',
   'SMTP_FROM',
+  'PLUGINS_DIR',
+  'PLUGIN_REQUEST_TIMEOUT_MS',
+  'PLUGIN_CALL_TIMEOUT_MS',
+  'PLUGINS_BROWSER_URL',
+  'CACHE_MODE',
+  'CACHE_STORE_URL',
+  'CACHE_KEY_PREFIX',
+  'CACHE_TTL_SEC',
+  'CACHE_MAX_KEYS',
   'LOG_LEVEL',
 ];
 for (const name of SETTINGS) delete process.env[name];
+
+// Caching off by default: a test that counts requests (rate limits) must see every one.
+process.env.CACHE_TTL_SEC = '0';
 
 const dataDir = resolve(
   import.meta.dirname,

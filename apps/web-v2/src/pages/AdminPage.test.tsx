@@ -1,9 +1,10 @@
-import type { ContactMessage } from '@dnd/shared';
+import type { AdminLocalSource, AdminPlugin, ContactMessage } from '@dnd/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AdminUser } from '../api/admin';
+import { ToastProvider } from '../components/Toasts';
 import { I18nProvider } from '../i18n';
 import { makeMe } from '../test/fixtures';
 import { AdminPage } from './AdminPage';
@@ -90,7 +91,50 @@ const messages: ContactMessage[] = [
   },
 ];
 
+const plugins: AdminPlugin[] = [
+  {
+    id: 'archive',
+    folder: 'archive',
+    status: 'loaded',
+    error: null,
+    name: 'Sound Archive',
+    version: '1.2.0',
+    developer: 'Archivist',
+    source: null,
+    icon: null,
+    repository: null,
+    description: {},
+    guide: {},
+    cachePolicy: {},
+    features: ['latest'],
+    needs: ['fetch'],
+    functions: ['latest', 'download'],
+    env: { TOKEN: 'abc' },
+  },
+  {
+    id: 'broken',
+    folder: 'broken-folder',
+    status: 'failed',
+    error: 'manifest.json is missing',
+    name: null,
+    version: null,
+    developer: null,
+    source: null,
+    icon: null,
+    repository: null,
+    description: {},
+    guide: {},
+    cachePolicy: {},
+    features: [],
+    needs: [],
+    functions: [],
+    env: {},
+  },
+];
+
 const routes = (): Record<string, () => Response> => ({
+  '/api/admin/plugins': () => json(200, { plugins }),
+  '/api/admin/plugins/archive/env': empty,
   '/api/admin/settings': () => json(200, { signupsOpen: false, defaults: makeMe().limits }),
   '/api/admin/usage': () =>
     json(200, {
@@ -180,7 +224,8 @@ describe('AdminPage', () => {
     const image = await screen.findByLabelText('Largest image, MB');
     await user.clear(image);
     await user.type(image, '10');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    // The plugins card has a Save of its own: this one is the defaults form's.
+    await user.click(within(image.closest('form')!).getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(calls).toContainEqual(
         expect.objectContaining({
@@ -322,5 +367,222 @@ describe('AdminPage', () => {
         expect.objectContaining({ url: '/api/admin/contact/c1', method: 'DELETE' }),
       ),
     );
+  });
+});
+
+describe('AdminPage local folders', () => {
+  const music: AdminLocalSource = {
+    id: 'ls1',
+    name: 'Music',
+    description: null,
+    path: '/srv/music',
+    illustration: { type: 'none' },
+    fileCount: 42,
+    scanning: false,
+    scannedAt: '2026-12-01T10:00:00.000Z',
+    scanError: null,
+  };
+  const folder = (path: string, parent: string | null, folders: string[], audioFiles = 0) => () =>
+    json(200, {
+      path,
+      parent,
+      folders: folders.map((name) => ({ name, path: `${path === '/' ? '' : path}/${name}` })),
+      audioFiles,
+      roots: ['/'],
+      root: '/',
+    });
+
+  function renderWithToasts() {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <I18nProvider initial="en">
+          <ToastProvider>
+            <AdminPage me={makeMe({ id: 'u1', role: 'admin' })} />
+          </ToastProvider>
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+    return userEvent.setup();
+  }
+
+  it('lists each folder with its path and file count', async () => {
+    stubFetch({ ...routes(), '/api/admin/local-sources': () => json(200, { sources: [music] }) });
+    renderWithToasts();
+    const row = within((await screen.findByText('/srv/music')).closest('li')!);
+    expect(row.getByText('Music')).toBeInTheDocument();
+    expect(row.getByText('42 audio files')).toBeInTheDocument();
+  });
+
+  it('rescans a folder with a POST and confirms in a toast', async () => {
+    const calls = stubFetch({
+      ...routes(),
+      '/api/admin/local-sources': () => json(200, { sources: [music] }),
+      '/api/admin/local-sources/ls1/rescan': () => json(202, { ...music, scanning: true }),
+    });
+    const user = renderWithToasts();
+    await user.click(await screen.findByRole('button', { name: 'Rescan Music' }));
+    await waitFor(() =>
+      expect(calls).toContainEqual(
+        expect.objectContaining({ url: '/api/admin/local-sources/ls1/rescan', method: 'POST' }),
+      ),
+    );
+    expect(
+      await screen.findByText('Rescanning Music: only new and changed files are read'),
+    ).toBeInTheDocument();
+  });
+
+  it('switches drive on a server with several, and shows no drive choice with one', async () => {
+    const drive = (root: string, folders: string[]) => () =>
+      json(200, {
+        path: root,
+        parent: null,
+        folders: folders.map((name) => ({ name, path: `${root}${name}` })),
+        audioFiles: 0,
+        roots: ['C:\\', 'D:\\'],
+        root,
+      });
+    stubFetch({
+      ...routes(),
+      '/api/admin/local-sources': () => json(200, { sources: [] }),
+      '/api/admin/folders': drive('C:\\', ['Users']),
+      [`/api/admin/folders?path=${encodeURIComponent('D:\\')}`]: drive('D:\\', ['Music']),
+    });
+    const user = renderWithToasts();
+    await user.click(await screen.findByRole('button', { name: 'Add a folder' }));
+    await user.click(within(await dialogOf('Add a folder')).getByRole('button', { name: 'Browse' }));
+    const picker = await dialogOf('Choose a folder');
+    const select = await within(picker).findByRole('combobox', { name: 'Drive' });
+    expect(select).toHaveValue('C:\\');
+    // At the top of a drive, the drive list is the only place the path shows.
+    expect(within(picker).queryByText('C:\\', { selector: 'span' })).not.toBeInTheDocument();
+    await user.selectOptions(select, 'D:\\');
+    expect(await within(picker).findByRole('button', { name: 'Music' })).toBeInTheDocument();
+    expect(within(picker).getByRole('combobox', { name: 'Drive' })).toHaveValue('D:\\');
+  });
+
+  it('adds a folder picked by browsing the server, named after it', async () => {
+    const calls = stubFetch({
+      ...routes(),
+      '/api/admin/local-sources': () => json(200, { sources: [] }),
+      '/api/admin/folders': folder('/', null, ['srv']),
+      [`/api/admin/folders?path=${encodeURIComponent('/srv')}`]: folder('/srv', '/', ['ambience']),
+      [`/api/admin/folders?path=${encodeURIComponent('/srv/ambience')}`]: folder(
+        '/srv/ambience',
+        '/srv',
+        [],
+        3,
+      ),
+    });
+    const user = renderWithToasts();
+    expect(await screen.findByText('No folder yet')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add a folder' }));
+    const editor = await dialogOf('Add a folder');
+    expect(within(editor).getByRole('button', { name: 'Save' })).toBeDisabled();
+
+    await user.click(within(editor).getByRole('button', { name: 'Browse' }));
+    const picker = await dialogOf('Choose a folder');
+    await user.click(await within(picker).findByRole('button', { name: 'srv' }));
+    await user.click(await within(picker).findByRole('button', { name: 'ambience' }));
+    expect(await within(picker).findByText('3 audio files directly in this folder')).toBeInTheDocument();
+    expect(within(picker).queryByRole('combobox', { name: 'Drive' })).not.toBeInTheDocument();
+    await user.click(within(picker).getByRole('button', { name: 'Use this folder' }));
+
+    expect(within(editor).getByDisplayValue('/srv/ambience')).toBeInTheDocument();
+    expect(within(editor).getByRole('textbox', { name: 'Name' })).toHaveValue('ambience');
+    await user.click(within(editor).getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(calls).toContainEqual(
+        expect.objectContaining({
+          url: '/api/admin/local-sources',
+          method: 'POST',
+          body: expect.objectContaining({ name: 'ambience', path: '/srv/ambience' }),
+        }),
+      ),
+    );
+  });
+});
+
+describe('AdminPage plugins', () => {
+  /** The list row of a plugin, found by the name it shows. */
+  const pluginRow = async (name: string) => within((await screen.findByText(name)).closest('li')!);
+
+  it('lists plugins with no status line, and failed folders with the reason', async () => {
+    stubFetch(routes());
+    renderAdmin();
+    const archive = await pluginRow('Sound Archive');
+    expect(archive.getByText('1.2.0 · Archivist')).toBeInTheDocument();
+    expect(archive.queryByText(/Not loaded/)).not.toBeInTheDocument();
+    expect(archive.queryByText('Loaded')).not.toBeInTheDocument();
+    const broken = await pluginRow('broken-folder');
+    expect(broken.getByText('Not loaded: manifest.json is missing')).toBeInTheDocument();
+  });
+
+  it('says so when the plugins folder holds nothing', async () => {
+    stubFetch({ ...routes(), '/api/admin/plugins': () => json(200, { plugins: [] }) });
+    renderAdmin();
+    expect(await screen.findByText('No plugin folder found')).toBeInTheDocument();
+  });
+
+  it('saves the variables with a PUT, dropping rows without a name', async () => {
+    const calls = stubFetch(routes());
+    const user = renderAdmin();
+    const archive = await pluginRow('Sound Archive');
+    const values = archive.getAllByRole('textbox', { name: 'Value' });
+    expect(archive.getAllByRole('textbox', { name: 'Name' })[0]).toHaveValue('TOKEN');
+    await user.clear(values[0]);
+    await user.type(values[0], 'changed');
+
+    await user.click(archive.getByRole('button', { name: 'Add a variable' }));
+    await user.click(archive.getByRole('button', { name: 'Add a variable' }));
+    const names = archive.getAllByRole('textbox', { name: 'Name' });
+    const allValues = archive.getAllByRole('textbox', { name: 'Value' });
+    expect(names).toHaveLength(3);
+    await user.type(names[1], '  REGION ');
+    await user.type(allValues[1], 'eu');
+    // The third row keeps an empty name: it is not sent.
+    await user.type(allValues[2], 'orphan value');
+
+    await user.click(archive.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(calls).toContainEqual({
+        url: '/api/admin/plugins/archive/env',
+        method: 'PUT',
+        body: { env: { TOKEN: 'changed', REGION: 'eu' } },
+      }),
+    );
+    expect(await archive.findByText('Saved')).toBeInTheDocument();
+  });
+
+  it('removes a variable before saving', async () => {
+    const calls = stubFetch(routes());
+    const user = renderAdmin();
+    const archive = await pluginRow('Sound Archive');
+    await user.click(archive.getByRole('button', { name: 'Remove TOKEN' }));
+    expect(archive.getByText('No variables')).toBeInTheDocument();
+    await user.click(archive.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(calls).toContainEqual({ url: '/api/admin/plugins/archive/env', method: 'PUT', body: { env: {} } }),
+    );
+  });
+
+  it('reloads the plugins with a POST and shows the fresh list', async () => {
+    const fresh: AdminPlugin = { ...plugins[0], id: 'fresh', folder: 'fresh', name: 'Fresh Source', env: {} };
+    const calls = stubFetch({
+      ...routes(),
+      '/api/admin/plugins/reload': () => json(200, { plugins: [fresh] }),
+    });
+    const user = renderAdmin();
+    await pluginRow('Sound Archive');
+    await user.click(screen.getByRole('button', { name: 'Reload plugins' }));
+    await waitFor(() =>
+      expect(calls).toContainEqual(
+        expect.objectContaining({ url: '/api/admin/plugins/reload', method: 'POST' }),
+      ),
+    );
+    expect(await screen.findByText('Fresh Source')).toBeInTheDocument();
+    expect(screen.queryByText('Sound Archive')).not.toBeInTheDocument();
   });
 });

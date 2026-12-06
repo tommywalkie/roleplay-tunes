@@ -6,7 +6,7 @@ import {
   SilentAudioKeepAlive,
 } from './context/unlock';
 import { Emitter } from './emitter';
-import { Layer, type LayerFadeIn } from './graph/layer';
+import { LAYER_FADE_IN_SEC, Layer, type LayerFadeIn } from './graph/layer';
 import { LoopPreview } from './graph/loop-preview';
 import { DEFAULT_MAX_ONESHOT_VOICES, OneshotBus } from './graph/oneshot-bus';
 import { BufferCache } from './loading/buffer-cache';
@@ -105,6 +105,8 @@ class Engine implements AudioEngine {
   private layers = new Map<string, Layer>();
   private loadStates = new WeakMap<Layer, LoadState>();
   private transition: Transition | null = null;
+  /** A fresh mix whose layers wait for their buffers, so they all start as one. */
+  private holding: { layers: Layer[]; pending: Set<Layer>; timer: unknown } | null = null;
   private preview: LoopPreview | null = null;
   private mediaSession: MediaSessionController | null = null;
   private oneshotCounter = 0;
@@ -345,6 +347,7 @@ class Engine implements AudioEngine {
     this.ensureGraph();
     const prevMix = this.store.get().mix;
     this.finishTransition();
+    this.releaseHolding();
     const old = this.layers;
     this.layers = new Map();
     this.store.update((s) => ({
@@ -358,7 +361,7 @@ class Engine implements AudioEngine {
 
     if (!prevMix || old.size === 0 || crossfadeSec === 0) {
       for (const layer of old.values()) this.destroyLayer(layer, CUT_FADE_SEC);
-      for (const config of mix.layers) this.createLayer(config);
+      this.startFresh(mix.layers, maxWaitSec);
       this.syncStatus();
       return;
     }
@@ -462,6 +465,53 @@ class Engine implements AudioEngine {
     if (t.pending.size === 0) this.startCrossfade(t);
   }
 
+  /**
+   * Starts a fresh mix (nothing playing, or a cut) with every layer held, so each waits for
+   * its buffer and they all fade in together instead of trickling in. A sound that is slow
+   * holds the others at most `maxWaitSec`, then the mix starts anyway.
+   */
+  private startFresh(configs: LayerConfig[], maxWaitSec: number) {
+    const layers: Layer[] = [];
+    const pending = new Set<Layer>();
+    for (const config of configs) {
+      const layer = this.createLayer(config, 'hold');
+      layers.push(layer);
+      if (this.loadStates.get(layer) === 'loading') pending.add(layer);
+    }
+    if (pending.size === 0) {
+      for (const layer of layers) layer.beginFadeIn(LAYER_FADE_IN_SEC, false);
+      return;
+    }
+    this.holding = {
+      layers,
+      pending,
+      timer: this.timers.setTimeout(() => this.releaseHolding(), maxWaitSec * 1000),
+    };
+  }
+
+  /** A held layer settled: release the whole mix once every one of them has. */
+  private settleHolding(layer: Layer) {
+    const holding = this.holding;
+    if (!holding || !holding.pending.delete(layer)) return;
+    if (holding.pending.size === 0) this.releaseHolding();
+  }
+
+  /** Lets a held mix play: its layers fade in together, whether or not their buffers arrived. */
+  private releaseHolding(fadeSec = LAYER_FADE_IN_SEC) {
+    const holding = this.holding;
+    if (!holding) return;
+    this.clearHolding();
+    // A layer removed or replaced while the mix waited stays silent: it is already fading out.
+    for (const layer of holding.layers) {
+      if (!layer.isStopped) layer.beginFadeIn(fadeSec, false);
+    }
+  }
+
+  private clearHolding() {
+    if (this.holding) this.timers.clearTimeout(this.holding.timer);
+    this.holding = null;
+  }
+
   addLayer(layer: LayerConfig) {
     const mix = this.store.get().mix;
     if (!mix) {
@@ -514,6 +564,7 @@ class Engine implements AudioEngine {
 
   stop(opts: { fadeSec?: number } = {}) {
     this.finishTransition();
+    this.clearHolding();
     for (const layer of this.layers.values()) {
       this.destroyLayer(layer, opts.fadeSec ?? LAYER_FADE_SEC);
     }
@@ -557,6 +608,7 @@ class Engine implements AudioEngine {
           this.emitter.emit('layerLoaded', { layerId: layer.id, soundId: layer.soundId });
         }
         this.settlePending(layer);
+        this.settleHolding(layer);
       },
       (e: unknown) => {
         this.loadStates.set(layer, 'error');
@@ -565,6 +617,7 @@ class Engine implements AudioEngine {
           this.emitLoadError(e, layer.soundId);
         }
         this.settlePending(layer);
+        this.settleHolding(layer);
       },
     );
     return layer;
@@ -576,6 +629,7 @@ class Engine implements AudioEngine {
     if (this.layers.get(layer.id) === layer) this.layers.delete(layer.id);
     this.cache.release(layer.soundId);
     this.settlePending(layer);
+    this.settleHolding(layer);
   }
 
   private setLayers(fn: (layers: LayerState[]) => LayerState[]) {
@@ -817,6 +871,7 @@ class Engine implements AudioEngine {
     this.removeGestureUnlock?.();
     this.removeVisibility?.();
     this.finishTransition();
+    this.clearHolding();
     this.preview?.stop();
     this.preview = null;
     for (const layer of this.layers.values()) layer.stop(0);

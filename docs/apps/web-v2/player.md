@@ -20,10 +20,19 @@ loop settings. A "once" sound has no such menu.
 
 **Save as a mix.** A new mix can be started from what is looping right now.
 
+**Previews.** A Discover preview shows in its own list below what plays, only while there is
+one, with a small badge on its cover naming where it comes from: the local folder's picture, the
+plugin's icon, or, without one, the icon Discover lists that kind of source with. One plays at a time and goes on while the
+user browses. Its row offers only what needs nothing from the server or the library: volume,
+mute and remove. Its loudness follows the master volume; Pause and Stop all apply to it; it is
+never part of a mix saved from what plays. With nothing else playing, the player's title names it.
+
 ## Playback rules
 
 - The engine plays one set of layers at a time, plus one-shots on top.
 - Tapping a mix replaces what plays (with a crossfade). Tapping the playing mix stops it.
+- Starting a mix waits for every sound it needs, then begins all its layers together, so a mix
+  never trickles in one sound at a time. A sound that is slow holds the others, but only so long.
 - A loop or random-gaps sound toggles on top of what plays; if it already plays as part of a
   mix, the tap turns it off instead of doubling it.
 - A "once" sound fires on every tap. A "once" item inside a mix plays once when the mix starts.

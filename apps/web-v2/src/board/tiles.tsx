@@ -1,6 +1,6 @@
 import type { Mix, Scene, Sound } from '@dnd/shared';
-import { Ellipsis, Pencil, Play } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { Ellipsis, Pencil, Play, Unlink } from 'lucide-react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { defaultPlay, usePlayer } from '../audio/player';
 import { ItemRow, MixSummary, SoundSummary } from '../components/ItemRow';
 import type { Layout } from '../components/ListView';
@@ -19,6 +19,7 @@ import { LicenseBadge } from '../components/LicenseBadge';
 import type { MenuItem } from '../components/Menu';
 import { Popover } from '../components/Popover';
 import { Tile } from '../components/Tile';
+import { useToast } from '../components/Toasts';
 import { PausesDialog } from './PausesDialog';
 import { useI18n } from '../i18n';
 
@@ -32,7 +33,7 @@ function RowMenuButton({
   name: string;
   label: string;
   menu?: MenuItem[];
-  onEdit: () => void;
+  onEdit?: () => void;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const close = useCallback(() => setAnchor(null), []);
@@ -44,11 +45,30 @@ function RowMenuButton({
         variant="secondary"
         aria-haspopup={menu ? 'menu' : undefined}
         aria-expanded={menu ? anchor !== null : undefined}
-        onClick={(e) => (menu ? setAnchor(e.currentTarget) : onEdit())}
+        onClick={(e) => (menu ? setAnchor(e.currentTarget) : onEdit?.())}
       />
       {menu && anchor && <Menu title={name} items={menu} anchor={anchor} onClose={close} />}
     </>
   );
+}
+
+/** The broken-link mark of a sound whose file is gone, with a note saying so. */
+function UnavailableMark() {
+  const { t } = useI18n();
+  return (
+    <Popover label={t('sound.unavailable')} note={t('sound.unavailableHint')}>
+      <Unlink size={12} strokeWidth={1.75} aria-hidden className="shrink-0 text-danger" />
+    </Popover>
+  );
+}
+
+/**
+ * What a tile of somebody else's item offers instead of its editor (in Discover): `actions`
+ * join its corner menu, `rowAction` stands at the end of its row in the list display.
+ */
+interface CatalogProps {
+  actions?: MenuItem[];
+  rowAction?: ReactNode;
 }
 
 /**
@@ -60,41 +80,49 @@ export function SoundTile({
   sound,
   onEdit,
   layout = 'classic',
+  actions = [],
+  rowAction,
 }: {
   sound: Sound;
-  onEdit: () => void;
+  /** Absent for a sound that is not the reader's to edit. */
+  onEdit?: () => void;
   layout?: Layout;
-}) {
+} & CatalogProps) {
   const { t, duration } = useI18n();
   const player = usePlayer();
+  const toast = useToast();
   const [askPauses, setAskPauses] = useState(false);
   const ModeIcon = MODE_ICONS[sound.defaultMode];
   // The newest run drives the bar when the same one-shot is fired several times.
   const shot = player.snapshot.activeOneshots.findLast((o) => o.soundId === sound.id);
+  // A dead link: it keeps its details and its menu (edit, remove), but cannot play.
+  const gone = () => toast(t('sound.unavailableToast', { name: sound.name }), 'error');
+  const play = (run: () => void) => (sound.unavailable ? gone : run);
 
   const menu: MenuItem[] = [
     {
       label: t('play.default'),
       hint: t('play.defaultHint', { mode: t(MODE_LABELS[sound.defaultMode]) }),
       icon: Play,
-      onSelect: () => player.playSoundAs(sound, defaultPlay(sound)),
+      onSelect: play(() => player.playSoundAs(sound, defaultPlay(sound))),
     },
     {
       label: t('play.once'),
       icon: MODE_ICONS.oneshot,
-      onSelect: () => player.playSoundAs(sound, { mode: 'oneshot' }),
+      onSelect: play(() => player.playSoundAs(sound, { mode: 'oneshot' })),
     },
     {
       label: t('play.loop'),
       icon: MODE_ICONS.loop,
-      onSelect: () => player.playSoundAs(sound, { mode: 'loop' }),
+      onSelect: play(() => player.playSoundAs(sound, { mode: 'loop' })),
     },
     {
       label: t('play.randomPauses'),
       icon: MODE_ICONS.recurring,
-      onSelect: () => setAskPauses(true),
+      onSelect: play(() => setAskPauses(true)),
     },
-    { label: t('common.edit'), icon: Pencil, onSelect: onEdit },
+    ...(onEdit ? [{ label: t('common.edit'), icon: Pencil, onSelect: onEdit }] : []),
+    ...actions,
   ];
   const pauses = askPauses && <PausesDialog sound={sound} onClose={() => setAskPauses(false)} />;
 
@@ -106,7 +134,12 @@ export function SoundTile({
           name={sound.name}
           illustration={sound.illustration}
           fallback={FALLBACK_ICONS.sound}
-          what={<SoundSummary sound={sound} />}
+          what={
+            <>
+              {sound.unavailable && <UnavailableMark />}
+              <SoundSummary sound={sound} />
+            </>
+          }
           owner={sound.ownerName}
           ownerAvatarUrl={sound.ownerAvatarUrl}
           description={sound.description}
@@ -114,14 +147,17 @@ export function SoundTile({
           license={sound.license}
           addedCount={sound.addedCount}
           playing={player.isSoundPlaying(sound.id)}
-          onPlay={() => player.toggleSound(sound)}
+          onPlay={play(() => player.toggleSound(sound))}
+          unavailable={sound.unavailable}
           action={
-            <RowMenuButton
-              name={sound.name}
-              label={t('play.menu', { name: sound.name })}
-              menu={menu}
-              onEdit={onEdit}
-            />
+            rowAction ?? (
+              <RowMenuButton
+                name={sound.name}
+                label={t('play.menu', { name: sound.name })}
+                menu={menu}
+                onEdit={onEdit}
+              />
+            )
           }
         />
       </>
@@ -141,11 +177,13 @@ export function SoundTile({
         fallback={FALLBACK_ICONS.sound}
         active={player.isSoundPlaying(sound.id)}
         progress={shot}
-        onPress={() => player.toggleSound(sound)}
+        onPress={play(() => player.toggleSound(sound))}
+        unavailable={sound.unavailable}
         editLabel={t('play.menu', { name: sound.name })}
         addedCount={sound.addedCount}
         meta={
           <>
+            {sound.unavailable && <UnavailableMark />}
             <Popover
               label={t(MODE_LABELS[sound.defaultMode])}
               note={
@@ -177,17 +215,25 @@ export function MixTile({
   onEdit,
   layout = 'classic',
   soundsById,
+  actions = [],
+  rowAction,
 }: {
   mix: Mix;
-  onEdit: () => void;
+  /** Absent for a mix that is not the reader's to edit. */
+  onEdit?: () => void;
   layout?: Layout;
   /** The reader's sounds, for the pictures a row shows of the sounds inside. */
   soundsById?: Map<string, Sound>;
-}) {
+} & CatalogProps) {
   const { t, tn } = useI18n();
   const player = usePlayer();
   const MixIcon = KIND_ICONS[mix.kind];
   const SoundIcon = FALLBACK_ICONS.sound;
+  // Its editor alone needs no menu; anything else it offers does.
+  const menu: MenuItem[] | undefined =
+    actions.length > 0
+      ? [...(onEdit ? [{ label: t('common.edit'), icon: Pencil, onSelect: onEdit }] : []), ...actions]
+      : undefined;
   if (layout === 'list') {
     return (
       <ItemRow
@@ -202,11 +248,15 @@ export function MixTile({
         playing={player.isMixPlaying(mix.id)}
         onPlay={() => player.toggleMix(mix)}
         action={
-          <RowMenuButton
-            name={mix.name}
-            label={t('common.editItem', { name: mix.name })}
-            onEdit={onEdit}
-          />
+          rowAction ??
+          ((onEdit || menu) && (
+            <RowMenuButton
+              name={mix.name}
+              label={t('common.editItem', { name: mix.name })}
+              menu={menu}
+              onEdit={onEdit}
+            />
+          ))
         }
       />
     );
@@ -221,6 +271,7 @@ export function MixTile({
       active={player.isMixPlaying(mix.id)}
       onPress={() => player.toggleMix(mix)}
       onEdit={onEdit}
+      menu={menu}
       editLabel={t('common.editItem', { name: mix.name })}
       addedCount={mix.addedCount}
       // A mix says so, and says how many sounds it holds: the number carries its own note,

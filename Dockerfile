@@ -14,6 +14,8 @@ WORKDIR /repo
 
 # build: install everything, build the icon manifests, the web app and the server
 FROM base AS build
+# The image ships no browser: plugins that browse connect to one (PLUGINS_BROWSER_URL).
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 # Only used if a native module has no prebuilt binary for this platform.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends python3 make g++ \
@@ -25,6 +27,7 @@ COPY apps/server/package.json apps/server/
 COPY apps/web-v2/package.json apps/web-v2/
 COPY packages/shared/package.json packages/shared/
 COPY packages/audio-engine/package.json packages/audio-engine/
+COPY packages/plugin-sdk/package.json packages/plugin-sdk/
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
   pnpm install --frozen-lockfile
 
@@ -52,7 +55,8 @@ ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3000 \
     DATA_DIR=/data \
-    WEB_DIST=/app/web
+    WEB_DIST=/app/web \
+    PLUGINS_DIR=/plugins
 
 # The contact form's settings, and the rest of `.env.example`, arrive as ordinary
 # environment variables: docker run -e CONTACT_FORM_MODE=local … (or a stack's environment).
@@ -69,6 +73,10 @@ COPY --from=build /repo/apps/web-v2/dist /app/web
 # Database, audio files and images. Mount a volume here and back it up.
 RUN mkdir -p /data && chown node:node /data
 VOLUME /data
+
+# Downloader plugins, one folder each. Mount the host's plugins folder here (read-only is fine).
+RUN mkdir -p /plugins && chown node:node /plugins
+VOLUME /plugins
 
 USER node
 EXPOSE 3000

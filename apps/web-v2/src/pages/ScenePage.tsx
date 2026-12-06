@@ -5,7 +5,15 @@ import { useNavigate, useParams } from 'react-router';
 import { useMixes, useScenes, useSounds } from '../api/hooks';
 import { MixTile, SoundTile } from '../board/tiles';
 import { FALLBACK_ICONS } from '../components/kinds';
-import { LibraryButton, matches, NoMatch, Page, QueryGate, searchText } from '../components/Page';
+import {
+  DiscoverButton,
+  matches,
+  NoMatch,
+  Page,
+  PageAction,
+  QueryGate,
+  searchText,
+} from '../components/Page';
 import { sorted, type Sort } from '../components/Sort';
 import { TileGrid } from '../components/Tile';
 import { Button, EmptyState } from '../components/ui';
@@ -57,12 +65,14 @@ export function ScenePage({ me }: { me: Me }) {
     <Page
       title={scene?.name ?? t('scenes.title')}
       longTitle
-      backTo="/scenes"
+      parent={{ label: t('scenes.title'), to: '/scenes' }}
       action={
         scene && (
-          <Button icon={Pencil} onClick={() => setEditing({ kind: 'scene' })}>
-            {t('common.edit')}
-          </Button>
+          <PageAction
+            icon={Pencil}
+            label={t('common.edit')}
+            onClick={() => setEditing({ kind: 'scene' })}
+          />
         )
       }
       search={scene && !empty ? { value: query, onChange: setQuery } : undefined}
@@ -85,7 +95,7 @@ export function ScenePage({ me }: { me: Me }) {
                 <Button variant="primary" icon={Plus} onClick={() => setEditing({ kind: 'scene' })}>
                   {t('scenes.addContent')}
                 </Button>
-                <LibraryButton />
+                <DiscoverButton />
               </div>
             }
           />

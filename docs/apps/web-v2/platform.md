@@ -30,6 +30,13 @@ the shared allowlist, and shows in the rich-text style: the server rules and the
 The locale is held above the app, saved to `localStorage`, and read back at boot. It can be set
 before an account exists, holds once the app opens, and survives a reload.
 
+## Settings saved in the browser
+
+The language and each list's display are saved in `localStorage` under names starting with
+`roleplay-tunes.`. Older builds used `ambiance.`; at every start, before anything reads them,
+each old name is moved to its new one (a value already under the new name wins) and the old one
+removed, so nobody loses their choices. A later rename follows the same path.
+
 ## Install the app
 
 Install instructions live on the Profile page and the sign-in page.

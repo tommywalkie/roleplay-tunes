@@ -32,6 +32,9 @@ apps/web-v2/public/icons/
 # Temporary scripts and outputs
 tmp/
 
+# Downloader plugins: each server brings its own (mounted as a volume in Docker)
+/plugins/
+
 # Misc
 *.tsbuildinfo
 .DS_Store

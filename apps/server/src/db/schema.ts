@@ -152,10 +152,20 @@ export const sounds = sqliteTable(
     intervalMaxSec: real('intervalMaxSec').notNull(),
     volumeVariation: real('volumeVariation').notNull().default(0),
     ...illustrationColumns,
+    /**
+     * Set for a sound linked to a file of a local folder (`local_files.id`): its audio is that
+     * file, never copied, and `fileKey` is `local:<id>`. No foreign key: the sound outlives the
+     * file and the folder, and shows as unavailable once they are gone.
+     */
+    localFileId: text('localFileId'),
     createdAt: timestamp('createdAt').notNull(),
     updatedAt: timestamp('updatedAt').notNull(),
   },
-  (t) => [index('sounds_owner_idx').on(t.ownerId), index('sounds_public_idx').on(t.isPublic)],
+  (t) => [
+    index('sounds_owner_idx').on(t.ownerId),
+    index('sounds_public_idx').on(t.isPublic),
+    index('sounds_local_file_idx').on(t.localFileId),
+  ],
 );
 
 export const mixes = sqliteTable(
@@ -275,9 +285,68 @@ export const images = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     bytes: integer('bytes').notNull(),
+    /**
+     * For a cover taken from a local folder's file: the hash of that picture, so saving more
+     * tracks of the same album reuses the user's one copy instead of storing it again.
+     */
+    sourceHash: text('sourceHash'),
     createdAt: timestamp('createdAt').notNull(),
   },
-  (t) => [index('images_owner_idx').on(t.ownerId)],
+  (t) => [
+    index('images_owner_idx').on(t.ownerId),
+    index('images_owner_source_idx').on(t.ownerId, t.sourceHash),
+  ],
+);
+
+/**
+ * A folder of the server an administrator offers as a source in Discover. Its files are used
+ * where they are: a sound saved from it links to the file.
+ */
+export const localSources = sqliteTable('local_sources', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description'),
+  /** Absolute path on the server (inside the container, under Docker). Never changes. */
+  path: text('path').notNull(),
+  ...illustrationColumns,
+  /** When the last scan finished, and what stopped it if it failed. */
+  scannedAt: timestamp('scannedAt'),
+  scanError: text('scanError'),
+  createdAt: timestamp('createdAt').notNull(),
+});
+
+/**
+ * The scan index of a local folder: one row per readable audio file, with what its tags say.
+ * A rescan reads a file again only when its size or modification time changed. The id is
+ * derived from the folder and the path, so a file put back where it was links up again.
+ */
+export const localFiles = sqliteTable(
+  'local_files',
+  {
+    id: text('id').primaryKey(),
+    sourceId: text('sourceId')
+      .notNull()
+      .references(() => localSources.id, { onDelete: 'cascade' }),
+    /** Path inside the folder, with `/` separators. */
+    relPath: text('relPath').notNull(),
+    sizeBytes: integer('sizeBytes').notNull(),
+    mtimeMs: real('mtimeMs').notNull(),
+    mimeType: text('mimeType').notNull(),
+    durationSec: real('durationSec').notNull(),
+    title: text('title').notNull(),
+    artists: text('artists'),
+    album: text('album'),
+    year: text('year'),
+    trackNo: integer('trackNo'),
+    /** Hash of the embedded cover, stored once under `localCoversDir`; null without one. */
+    coverHash: text('coverHash'),
+    /** When the scan first found the file: the order of "Latest". */
+    addedAt: timestamp('addedAt').notNull(),
+  },
+  (t) => [
+    index('local_files_source_idx').on(t.sourceId, t.addedAt),
+    index('local_files_album_idx').on(t.sourceId, t.album),
+  ],
 );
 
 /** Public sounds a user added to their own library. */

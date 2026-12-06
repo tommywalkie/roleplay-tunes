@@ -80,8 +80,8 @@ editing it never shows the release notes again to anyone.
 | Web app, player | [`apps/web-v2/player.md`](apps/web-v2/player.md) |
 | Web app, board and tiles | [`apps/web-v2/board-and-tiles.md`](apps/web-v2/board-and-tiles.md) |
 | Web app, editors | [`apps/web-v2/editors.md`](apps/web-v2/editors.md) |
-| Web app, library and sharing | [`apps/web-v2/library-and-sharing.md`](apps/web-v2/library-and-sharing.md) |
-| Web app, pages and lists | [`apps/web-v2/pages-and-lists.md`](apps/web-v2/pages-and-lists.md) |
+| Web app, library, Discover and sharing | [`apps/web-v2/library-and-sharing.md`](apps/web-v2/library-and-sharing.md) |
+| Web app, places, page rules and lists | [`apps/web-v2/pages-and-lists.md`](apps/web-v2/pages-and-lists.md) |
 | Web app, account and admin | [`apps/web-v2/account-and-admin.md`](apps/web-v2/account-and-admin.md) |
 | Web app, design spec | [`apps/web-v2/design-system.md`](apps/web-v2/design-system.md) |
 | Web app, platform | [`apps/web-v2/platform.md`](apps/web-v2/platform.md) |
@@ -92,6 +92,7 @@ editing it never shows the release notes again to anyone.
 | Server, auth | [`apps/server/auth.md`](apps/server/auth.md) |
 | Server, sharing | [`apps/server/sharing.md`](apps/server/sharing.md) |
 | Server, content | [`apps/server/content.md`](apps/server/content.md) |
+| Server, downloader plugins; package `@dnd/plugin-sdk` | [`apps/server/plugins.md`](apps/server/plugins.md) |
 | Package `@dnd/shared` | [`packages/shared.md`](packages/shared.md) |
 | Package `@dnd/audio-engine` | [`packages/audio-engine.md`](packages/audio-engine.md) |
 | Operations | [`ops/deployment.md`](ops/deployment.md) |

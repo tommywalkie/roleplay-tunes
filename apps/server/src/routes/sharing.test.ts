@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import sharp from 'sharp';
-import type { Library, Me, Mix, Scene, Sound } from '@dnd/shared';
+import type { DiscoverCatalog, Me, Mix, Scene, Sound } from '@dnd/shared';
 import { buildApp } from '../app.js';
 import {
   call,
@@ -28,8 +28,8 @@ const mixes = async (user: TestUser): Promise<Mix[]> =>
   (await call(app, user, 'GET', '/api/mixes')).json();
 const scene = async (user: TestUser, id: string): Promise<Scene> =>
   (await call(app, user, 'GET', `/api/scenes/${id}`)).json();
-const library = async (user: TestUser): Promise<Library> =>
-  (await call(app, user, 'GET', '/api/library')).json();
+const library = async (user: TestUser): Promise<DiscoverCatalog> =>
+  (await call(app, user, 'GET', '/api/discover')).json();
 const me = async (user: TestUser): Promise<Me> => (await call(app, user, 'GET', '/api/me')).json();
 
 async function publicSound(owner: TestUser, name = 'Rain'): Promise<Sound> {

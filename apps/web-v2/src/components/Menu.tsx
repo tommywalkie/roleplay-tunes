@@ -1,7 +1,9 @@
 import type { LucideIcon } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { cx, Icon } from './ui';
+import { useI18n } from '../i18n';
+import { Button, cx, Icon, useMedia } from './ui';
 
 export interface MenuItem {
   label: string;
@@ -11,15 +13,17 @@ export interface MenuItem {
   onSelect: () => void;
 }
 
-const WIDE = '(min-width: 768px)';
+const DESKTOP = '(min-width: 1332px)';
+/** The tallest a desktop drop-down grows before it scrolls inside. */
+const MAX_HEIGHT = 400;
 const MENU_WIDTH = 264;
 const GAP = 4;
 
 /**
- * A list of actions opened from a button. From tablet width up it drops down from that
- * button; on phones it is a centered panel over a dimmed page, out of the thumb's way.
- * Given `children` instead of `items`, it holds settings the same way: they stay open while
- * the reader changes them.
+ * A list of actions opened from a button. From the desktop breakpoint up (`lg`) it drops
+ * down from that button; below it, it is a centered panel over a dimmed page, out of the
+ * thumb's way. Given `children` instead of `items`, it holds settings the same way: they
+ * stay open while the reader changes them.
  */
 export function Menu({
   title,
@@ -28,8 +32,10 @@ export function Menu({
   width = MENU_WIDTH,
   anchor,
   onClose,
+  onReset,
+  resetDisabled = false,
 }: {
-  /** Names what the actions apply to; shown as the panel's heading on phones. */
+  /** Names what the actions apply to; shown as the panel's heading. */
   title: string;
   items?: MenuItem[];
   /** Settings shown in place of the actions. */
@@ -38,22 +44,43 @@ export function Menu({
   width?: number;
   anchor: HTMLElement;
   onClose: () => void;
+  /** A settings panel offers a reset; the icon-only button shows when this is given. */
+  onReset?: () => void;
+  resetDisabled?: boolean;
 }) {
+  const { t } = useI18n();
   const titleId = useId();
   const list = useRef<HTMLDivElement>(null);
-  const [wide] = useState(() => window.matchMedia(WIDE).matches);
+  const wide = useMedia(DESKTOP);
   const panel = children !== undefined;
-  const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
+  const [place, setPlace] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    maxHeight: number;
+  } | null>(null);
 
   useLayoutEffect(() => {
     if (!wide) return;
     const measure = () => {
       const box = anchor.getBoundingClientRect();
-      const height = list.current?.offsetHeight ?? 0;
       const left = Math.min(Math.max(8, box.right - width), window.innerWidth - width - 8);
       const below = box.bottom + GAP;
-      const top = below + height > window.innerHeight - 8 ? Math.max(8, box.top - GAP - height) : below;
-      setPlace({ top, left });
+      const roomBelow = window.innerHeight - below - 8;
+      const roomAbove = box.top - GAP - 8;
+      // Never taller than MAX_HEIGHT, nor than the room on the side it opens to.
+      const cap = Math.min(MAX_HEIGHT, Math.round(window.innerHeight * 0.9));
+      // Stay anchored to the button and scroll inside, rather than jumping across the screen
+      // when the panel is tall. Above, the panel is pinned by its bottom edge instead.
+      if (roomBelow >= roomAbove) {
+        setPlace({ top: below, left, maxHeight: Math.min(cap, Math.max(0, roomBelow)) });
+      } else {
+        setPlace({
+          bottom: window.innerHeight - (box.top - GAP),
+          left,
+          maxHeight: Math.min(cap, Math.max(0, roomAbove)),
+        });
+      }
     };
     measure();
     window.addEventListener('resize', measure);
@@ -122,12 +149,18 @@ export function Menu({
         role={panel ? 'dialog' : 'menu'}
         aria-labelledby={wide ? undefined : titleId}
         aria-label={wide ? title : undefined}
-        style={wide ? { top: place?.top ?? -9999, left: place?.left ?? -9999, width } : undefined}
+        style={
+          wide
+            ? place
+              ? { top: place.top, bottom: place.bottom, left: place.left, width, maxHeight: place.maxHeight }
+              : { top: -9999, left: -9999, width }
+            : undefined
+        }
         className={cx(
           'flex flex-col gap-0.5 border border-line-strong bg-card p-1.5',
           wide
             ? 'absolute animate-fade rounded-[14px] shadow-[0_12px_32px_rgb(0_0_0/0.45)]'
-            : 'relative w-full max-w-[360px] animate-sheet rounded-[20px] p-2',
+            : 'relative max-h-[90dvh] w-full max-w-[360px] animate-sheet rounded-[20px] p-2',
         )}
       >
         {!wide && (
@@ -135,7 +168,27 @@ export function Menu({
             {title}
           </h2>
         )}
-        {panel ? children : entries}
+        <div className="scroll-quiet flex min-h-0 flex-col gap-0.5 overflow-y-auto">
+          {panel ? children : entries}
+        </div>
+        {panel && (
+          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line pt-1.5">
+            {onReset && (
+              <Button
+                variant="secondary"
+                size="small"
+                icon={RotateCcw}
+                disabled={resetDisabled}
+                onClick={onReset}
+              >
+                {t('view.reset')}
+              </Button>
+            )}
+            <Button variant="primary" size="small" onClick={onClose}>
+              {t('common.ok')}
+            </Button>
+          </div>
+        )}
       </div>
     </div>,
     document.body,

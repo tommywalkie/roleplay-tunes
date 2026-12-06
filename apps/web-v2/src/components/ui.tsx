@@ -48,14 +48,23 @@ const BUTTON_VARIANTS = {
   danger: 'text-danger hover:bg-danger/10',
 } as const;
 
+const BUTTON_SIZES = {
+  /** The usual control, sized for a finger. */
+  default: 'h-11 px-4',
+  /** A quieter control for a dense bar, such as a menu's footer. */
+  small: 'h-9 px-3 text-[13px]',
+} as const;
+
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: keyof typeof BUTTON_VARIANTS;
+  size?: keyof typeof BUTTON_SIZES;
   icon?: LucideIcon;
   busy?: boolean;
 }
 
 export function Button({
   variant = 'secondary',
+  size = 'default',
   icon,
   busy,
   className,
@@ -68,7 +77,7 @@ export function Button({
     <button
       type={type}
       disabled={disabled || busy}
-      className={cx(BUTTON_BASE, BUTTON_VARIANTS[variant], 'h-11 px-4', className)}
+      className={cx(BUTTON_BASE, BUTTON_VARIANTS[variant], BUTTON_SIZES[size], className)}
       {...rest}
     >
       {busy ? <Icon icon={LoaderCircle} className="animate-spin" /> : icon && <Icon icon={icon} />}
@@ -82,12 +91,19 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Accessible name; icon-only buttons always have one. */
   label: string;
   variant?: keyof typeof BUTTON_VARIANTS;
+  /**
+   * Spins a loader in the icon's place. The button itself never moves: a rotating button
+   * would take its hover and focus ring along with it. Unlike `Button`, this does not
+   * disable anything — cancelling a load is a legitimate click.
+   */
+  busy?: boolean;
 }
 
 export function IconButton({
   icon,
   label,
   variant = 'ghost',
+  busy,
   className,
   type = 'button',
   ...rest
@@ -100,7 +116,7 @@ export function IconButton({
       className={cx(BUTTON_BASE, BUTTON_VARIANTS[variant], 'size-11', className)}
       {...rest}
     >
-      <Icon icon={icon} />
+      {busy ? <Icon icon={LoaderCircle} className="animate-spin" /> : <Icon icon={icon} />}
     </button>
   );
 }

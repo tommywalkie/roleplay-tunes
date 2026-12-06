@@ -7,7 +7,7 @@ import type {
   UpdateCategoryRequest,
   UpdateMeRequest,
   CreateSceneRequest,
-  Library,
+  DiscoverCatalog,
   Locale,
   Me,
   Mix,
@@ -30,7 +30,7 @@ export const keys = {
   sounds: ['sounds'] as const,
   mixes: ['mixes'] as const,
   scenes: ['scenes'] as const,
-  library: ['library'] as const,
+  discover: ['discover'] as const,
   images: ['images'] as const,
   synonyms: ['synonyms'] as const,
   categories: ['categories'] as const,
@@ -41,16 +41,16 @@ export const keys = {
 export type Kind = 'sounds' | 'mixes' | 'scenes';
 
 /**
- * Sounds, mixes and scenes reference each other, the public library shows them, and
+ * Sounds, mixes and scenes reference each other, Discover's public catalog shows them, and
  * every file counts against storage.
  */
-function invalidateLibrary(qc: QueryClient) {
+function invalidateItems(qc: QueryClient) {
   for (const key of [
     keys.sounds,
     keys.mixes,
     keys.scenes,
     keys.me,
-    keys.library,
+    keys.discover,
     keys.images,
     keys.synonyms,
   ]) {
@@ -82,8 +82,8 @@ function bumpAddedCount(qc: QueryClient, kind: 'sounds' | 'mixes', id: string, s
 
   qc.setQueryData<Sound[]>(keys.sounds, moved);
   qc.setQueryData<Mix[]>(keys.mixes, moved);
-  qc.setQueryData<Library>(keys.library, (library) =>
-    library ? { sounds: moved(library.sounds)!, mixes: moved(library.mixes)! } : library,
+  qc.setQueryData<DiscoverCatalog>(keys.discover, (catalog) =>
+    catalog ? { sounds: moved(catalog.sounds)!, mixes: moved(catalog.mixes)! } : catalog,
   );
 }
 
@@ -174,7 +174,7 @@ export function useUpdateMe() {
     mutationFn: (body: UpdateMeRequest) => api<Me>('/api/me', { method: 'PATCH', json: body }),
     onSuccess: (me) => {
       qc.setQueryData(keys.me, me);
-      for (const key of [keys.sounds, keys.mixes, keys.library]) {
+      for (const key of [keys.sounds, keys.mixes, keys.discover]) {
         void qc.invalidateQueries({ queryKey: key });
       }
     },
@@ -196,7 +196,7 @@ export function useSetAvatar() {
     },
     onSuccess: (me) => {
       qc.setQueryData(keys.me, me);
-      for (const key of [keys.sounds, keys.mixes, keys.library, keys.images]) {
+      for (const key of [keys.sounds, keys.mixes, keys.discover, keys.images]) {
         void qc.invalidateQueries({ queryKey: key });
       }
     },
@@ -258,7 +258,7 @@ export function useDeleteCategory() {
     mutationFn: (id: string) => api(`/api/categories/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.categories });
-      invalidateLibrary(qc);
+      invalidateItems(qc);
     },
   });
 }
@@ -282,7 +282,7 @@ export function useUploadSound() {
       form.append('file', file);
       return api<Sound>('/api/sounds', { method: 'POST', form });
     },
-    onSuccess: () => invalidateLibrary(qc),
+    onSuccess: () => invalidateItems(qc),
   });
 }
 
@@ -311,7 +311,7 @@ function useSave<Body, Result extends { id: string }>(kind: Kind) {
       return saved;
     },
     // Also on error: the JSON part may have been saved before the image was refused.
-    onSettled: () => invalidateLibrary(qc),
+    onSettled: () => invalidateItems(qc),
   });
 }
 
@@ -323,13 +323,13 @@ export function useDelete(kind: Kind) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api(`/api/${kind}/${id}`, { method: 'DELETE' }),
-    onSuccess: () => invalidateLibrary(qc),
+    onSuccess: () => invalidateItems(qc),
   });
 }
 
-/** Every public sound and mix, with the caller's access to each. */
-export const useLibrary = () =>
-  useQuery({ queryKey: keys.library, queryFn: () => api<Library>('/api/library') });
+/** Discover's public catalog: every public sound and mix, with the caller's access to each. */
+export const useDiscoverCatalog = () =>
+  useQuery({ queryKey: keys.discover, queryFn: () => api<DiscoverCatalog>('/api/discover') });
 
 /** Images the user can put on their own items. */
 export const useReusableImages = (enabled: boolean) =>
@@ -349,9 +349,9 @@ export function useLibraryEntry(kind: 'sounds' | 'mixes') {
       // The count moves at once, in every list that already shows the item.
       bumpAddedCount(qc, kind, id, add ? 1 : -1);
       // The user's own lists change shape too: an added item (and a mix's sounds and
-      // playlists) appears on the Sounds and Mixes pages, a removed one leaves them and its
-      // scenes, and the Library's access marks follow. Fetched again in the background.
-      for (const key of [keys.sounds, keys.mixes, keys.scenes, keys.library]) {
+      // playlists) appears in their Library, a removed one leaves it and its scenes, and
+      // Discover's access marks follow. Fetched again in the background.
+      for (const key of [keys.sounds, keys.mixes, keys.scenes, keys.discover]) {
         void qc.invalidateQueries({ queryKey: key });
       }
     },
@@ -364,6 +364,6 @@ export function useSetMixVolumes() {
   return useMutation({
     mutationFn: ({ id, volumes }: { id: string; volumes: Record<string, number> }) =>
       api<Mix>(`/api/mixes/${id}/volumes`, { method: 'PUT', json: { volumes } }),
-    onSettled: () => invalidateLibrary(qc),
+    onSettled: () => invalidateItems(qc),
   });
 }

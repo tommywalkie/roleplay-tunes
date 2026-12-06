@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlayerProvider } from '../audio/player';
 import type { Layout } from '../components/ListView';
+import { ToastProvider } from '../components/Toasts';
 import { I18nProvider } from '../i18n';
 import { makeFakeEngine, makeMix, makeMixItem, makeSound } from '../test/fixtures';
 import { MixTile, SoundTile } from './tiles';
@@ -16,9 +17,14 @@ const drip = makeSound({
   intervalMaxSec: 30,
 });
 
-// jsdom has no matchMedia; the menu reads it once to choose between drop-down and panel.
+// jsdom has no matchMedia; the menu keeps one to choose between drop-down and panel.
 beforeEach(() => {
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query }));
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: true,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -245,6 +251,45 @@ describe('SoundTile layouts', () => {
     await user.click(screen.getByRole('button', { name: 'Play options for Drip' }));
     await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Edit' }));
     expect(onEdit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SoundTile whose file is gone', () => {
+  it('shows the broken-link mark, does not play, and says why in an error toast', async () => {
+    const fake = makeFakeEngine();
+    const lost = makeSound({ id: 'lost', name: 'Lost Choir', linked: true, unavailable: true });
+    render(
+      <I18nProvider initial="en">
+        <ToastProvider>
+          <PlayerProvider sounds={[lost]} engine={fake.engine}>
+            <ul>
+              <SoundTile sound={lost} layout="tiny" onEdit={vi.fn()} />
+            </ul>
+          </PlayerProvider>
+        </ToastProvider>
+      </I18nProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /^Lost Choir/ }));
+    expect(fake.spies.playMix).not.toHaveBeenCalled();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '“Lost Choir” cannot play: its file is gone from the server',
+    );
+  });
+
+  it('marks the tile with the broken-link note', () => {
+    const fake = makeFakeEngine();
+    const lost = makeSound({ id: 'lost', name: 'Lost Choir', linked: true, unavailable: true });
+    render(
+      <I18nProvider initial="en">
+        <PlayerProvider sounds={[lost]} engine={fake.engine}>
+          <ul>
+            <SoundTile sound={lost} onEdit={vi.fn()} />
+          </ul>
+        </PlayerProvider>
+      </I18nProvider>,
+    );
+    expect(screen.getByRole('button', { name: 'File gone from the server' })).toBeInTheDocument();
   });
 });
 

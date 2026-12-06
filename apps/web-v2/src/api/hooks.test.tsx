@@ -1,4 +1,4 @@
-import type { Library, Mix, Scene, Sound } from '@dnd/shared';
+import type { DiscoverCatalog, Mix, Scene, Sound } from '@dnd/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -44,7 +44,7 @@ function setup(status: number) {
   client.setQueryData<Sound[]>(keys.sounds, [bells]);
   client.setQueryData<Mix[]>(keys.mixes, [watch]);
   client.setQueryData<Scene[]>(keys.scenes, [scene]);
-  client.setQueryData<Library>(keys.library, { sounds: [bells], mixes: [market, watch] });
+  client.setQueryData<DiscoverCatalog>(keys.discover, { sounds: [bells], mixes: [market, watch] });
   client.setQueryData(keys.me, null);
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -58,7 +58,7 @@ const invalidated = (client: QueryClient, key: readonly unknown[]) =>
   client.getQueryState(key)?.isInvalidated;
 
 function expectRefetchedLists(client: QueryClient, invalidate: ReturnType<typeof vi.spyOn>) {
-  for (const key of [keys.sounds, keys.mixes, keys.scenes, keys.library]) {
+  for (const key of [keys.sounds, keys.mixes, keys.scenes, keys.discover]) {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: key });
     expect(invalidated(client, key)).toBe(true);
   }
@@ -76,7 +76,7 @@ describe('useLibraryEntry', () => {
       expect.objectContaining({ method: 'PUT' }),
     );
     // The count moved at once, in the cached library, before any refetch.
-    const library = client.getQueryData<Library>(keys.library)!;
+    const library = client.getQueryData<DiscoverCatalog>(keys.discover)!;
     expect(library.mixes.find((m) => m.id === 'pm1')).toMatchObject({
       addedCount: 1,
       access: 'added',
@@ -93,7 +93,7 @@ describe('useLibraryEntry', () => {
       '/api/library/mixes/pm2',
       expect.objectContaining({ method: 'DELETE' }),
     );
-    const library = client.getQueryData<Library>(keys.library)!;
+    const library = client.getQueryData<DiscoverCatalog>(keys.discover)!;
     expect(library.mixes.find((m) => m.id === 'pm2')).toMatchObject({
       addedCount: 1,
       access: 'available',
@@ -111,12 +111,12 @@ describe('useLibraryEntry', () => {
     await act(async () => {
       await expect(result.current.mutateAsync({ id: 'pm1', add: true })).rejects.toThrow();
     });
-    const library = client.getQueryData<Library>(keys.library)!;
+    const library = client.getQueryData<DiscoverCatalog>(keys.discover)!;
     expect(library.mixes.find((m) => m.id === 'pm1')).toMatchObject({
       addedCount: 0,
       access: 'available',
     });
     expect(invalidate).not.toHaveBeenCalled();
-    expect(invalidated(client, keys.library)).toBe(false);
+    expect(invalidated(client, keys.discover)).toBe(false);
   });
 });

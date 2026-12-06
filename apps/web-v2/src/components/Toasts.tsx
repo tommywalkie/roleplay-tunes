@@ -1,45 +1,49 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
+import { CircleAlert, CircleCheck, Info } from 'lucide-react';
+import { createContext, useCallback, useContext, type ReactNode } from 'react';
+import { Slide, toast as show, ToastContainer } from 'react-toastify';
+import { Icon } from './ui';
 
-interface Toast {
-  id: number;
-  text: string;
-  tone: 'info' | 'error';
-}
+/** `success` confirms what the user just did; `error` says what failed; `info` the rest. */
+export type ToastTone = 'info' | 'success' | 'error';
 
-const ToastContext = createContext<(text: string, tone?: Toast['tone']) => void>(() => {});
+type Push = (text: string, tone?: ToastTone) => void;
 
-/** Short messages for things that happen away from where the user is looking. */
+const ToastContext = createContext<Push>(() => {});
+
+const ICONS = { info: Info, success: CircleCheck, error: CircleAlert } as const;
+const TONES = { info: 'text-ink-2', success: 'text-ok', error: 'text-danger' } as const;
+
+/**
+ * Short messages at the top right, above every dialog and menu (react-toastify). The same
+ * message twice is shown once; an error stays a little longer than a confirmation.
+ */
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const nextId = useRef(0);
-
-  const push = useCallback((text: string, tone: Toast['tone'] = 'info') => {
-    const id = ++nextId.current;
-    // The same message twice in a row is shown once.
-    setToasts((list) => [...list.filter((x) => x.text !== text).slice(-2), { id, text, tone }]);
-    setTimeout(() => setToasts((list) => list.filter((x) => x.id !== id)), 5000);
+  const push = useCallback<Push>((text, tone = 'info') => {
+    show(text, {
+      // The text is the id: a message already on screen is not stacked again.
+      toastId: `${tone}:${text}`,
+      type: tone === 'info' ? 'default' : tone,
+      autoClose: tone === 'error' ? 7000 : 4000,
+      icon: <Icon icon={ICONS[tone]} className={TONES[tone]} />,
+      role: tone === 'error' ? 'alert' : 'status',
+    });
   }, []);
 
   return (
     <ToastContext.Provider value={push}>
       {children}
-      <div
-        aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 top-[calc(16px+var(--safe-top))] z-[60] flex flex-col items-center gap-2 px-4"
-      >
-        {toasts.map((toast) => (
-          <p
-            key={toast.id}
-            role={toast.tone === 'error' ? 'alert' : 'status'}
-            className={
-              'animate-enter rounded-[10px] border border-line-strong bg-raised px-4 py-2.5 text-[14px] leading-5 ' +
-              (toast.tone === 'error' ? 'text-danger' : 'text-ink')
-            }
-          >
-            {toast.text}
-          </p>
-        ))}
-      </div>
+      <ToastContainer
+        position="top-right"
+        theme="dark"
+        transition={Slide}
+        limit={4}
+        newestOnTop
+        closeOnClick
+        pauseOnFocusLoss={false}
+        hideProgressBar
+        className="app-toasts"
+        toastClassName="app-toast"
+      />
     </ToastContext.Provider>
   );
 }

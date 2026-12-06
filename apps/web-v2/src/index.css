@@ -351,6 +351,35 @@ input[type='range'].fader::-moz-range-thumb {
   scrollbar-color: var(--color-line-strong) transparent;
 }
 
+/* Toasts (react-toastify): the app's raised surface, type and colours, clear of the status
+   bar and the notch. The container stands above every dialog and menu. */
+.app-toasts {
+  --toastify-toast-top: calc(16px + var(--safe-top));
+  --toastify-toast-right: calc(16px + env(safe-area-inset-right, 0px));
+  --toastify-toast-width: 360px;
+  --toastify-toast-min-height: 48px;
+  --toastify-toast-padding: 12px 14px;
+  --toastify-toast-bd-radius: 12px;
+  --toastify-font-family: var(--font-sans);
+  --toastify-color-dark: var(--color-raised);
+  --toastify-text-color-dark: var(--color-ink);
+  --toastify-toast-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+}
+/* Desktop: the player is a column on the right, so the toasts stand just left of it, and
+   never cross it: their slide is cut at the player's edge (16px right of the container), so
+   they come out from under it. The other sides leave room for the shadow. */
+@media (min-width: 1332px) {
+  .app-toasts {
+    --toastify-toast-right: calc(344px + 16px);
+    clip-path: inset(-64px -16px -64px -64px);
+  }
+}
+.app-toast {
+  border: 1px solid var(--color-line-strong);
+  font-size: 14px;
+  line-height: 20px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

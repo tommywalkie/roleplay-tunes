@@ -2,6 +2,7 @@
  * API contract shared by the server and the web app. Vocabulary follows.
  * Dates travel as ISO 8601 strings.
  */
+import type { Entry } from '@dnd/plugin-sdk';
 import { z } from 'zod';
 
 // Play modes
@@ -365,6 +366,10 @@ export const soundSchema = z.object({
   illustration: illustrationSchema,
   sceneIds: z.array(z.string()),
   ...taggedFields,
+  /** Its audio is a file of a server folder, linked rather than copied. */
+  linked: z.boolean(),
+  /** A linked file that is gone (deleted, or its folder removed): the sound cannot play. */
+  unavailable: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -527,14 +532,14 @@ export type UpdateMixRequest = z.infer<typeof updateMixSchema>;
 export const mixVolumesSchema = z.object({ volumes: z.record(idSchema, volumeSchema) }).strict();
 export type MixVolumesRequest = z.infer<typeof mixVolumesSchema>;
 
-// Library
+// Discover
 
-/** Every public sound and mix, from any account, with the caller's access to each. */
-export const librarySchema = z.object({
+/** The public catalog: every public sound and mix, from any account, with the caller's access to each. */
+export const discoverCatalogSchema = z.object({
   sounds: z.array(soundSchema),
   mixes: z.array(mixSchema),
 });
-export type Library = z.infer<typeof librarySchema>;
+export type DiscoverCatalog = z.infer<typeof discoverCatalogSchema>;
 
 // Scenes
 
@@ -792,6 +797,162 @@ export type ContactSubmission = z.infer<typeof contactSubmissionSchema>;
 export const setContactReadSchema = z.object({ read: z.boolean() }).strict();
 export type SetContactReadRequest = z.infer<typeof setContactReadSchema>;
 
+// Downloaders
+
+/** Where a plugin's code lives. */
+export interface PluginRepository {
+  type: string;
+  url: string;
+}
+
+/** A downloader plugin that loaded, as every signed-in user sees it. */
+export interface Downloader {
+  id: string;
+  name: string;
+  version: string;
+  developer: string;
+  source: string | null;
+  /** A small image for the source, or null. */
+  icon: string | null;
+  /** Where the plugin's code lives, or null. */
+  repository: PluginRepository | null;
+  /** A short, generalist line about the source, per language (`{ "en": "…", "fr": "…" }`). */
+  description: Record<string, string>;
+  /** A longer, practical guide for someone choosing a source, per language (Markdown). */
+  guide: Record<string, string>;
+  /** How long a response of each request type may be cached, in seconds. */
+  cachePolicy: Record<string, number>;
+  /** What the plugin says it offers (its manifest). */
+  features: string[];
+  /** The functions it actually exports: what the app can ask of it. */
+  functions: string[];
+  /**
+   * `local` for a folder of the server an administrator added: saving one of its tracks links
+   * the file instead of downloading it. Absent for a plugin.
+   */
+  kind?: 'plugin' | 'local';
+  /** A local folder's icon or image, set by the administrator. */
+  illustration?: Illustration;
+}
+
+// Local folders
+
+/** How a local folder is described: by the administrator who adds or edits it. */
+export const localSourceFieldsSchema = z
+  .object({
+    name: nameSchema,
+    description: optionalText(DESCRIPTION_MAX).optional(),
+    illustration: illustrationInputSchema.optional(),
+  })
+  .strict();
+
+/** Add a local folder: its details, and the absolute path of the folder on the server. */
+export const createLocalSourceSchema = localSourceFieldsSchema.extend({
+  path: z.string().trim().min(1).max(4096),
+});
+export type CreateLocalSourceRequest = z.infer<typeof createLocalSourceSchema>;
+
+/** Edit a local folder: its details only; its path never changes. */
+export const updateLocalSourceSchema = localSourceFieldsSchema.partial().strict();
+export type UpdateLocalSourceRequest = z.infer<typeof updateLocalSourceSchema>;
+
+/** A local folder, as an administrator sees it. */
+export interface AdminLocalSource {
+  id: string;
+  name: string;
+  description: string | null;
+  path: string;
+  illustration: Illustration;
+  /** Readable audio files the last scan found. */
+  fileCount: number;
+  /** A scan is running now. */
+  scanning: boolean;
+  scannedAt: string | null;
+  /** What stopped the last scan (the folder is gone, unreadable…), or null. */
+  scanError: string | null;
+}
+
+/** One folder of the server, for the folder picker: its subfolders and its audio files. */
+export interface FolderListing {
+  path: string;
+  /** The folder above, or null at the top. */
+  parent: string | null;
+  folders: { name: string; path: string }[];
+  /** Audio files directly inside it (not in subfolders). */
+  audioFiles: number;
+  /** The tops of the server's file systems: its drives on Windows, `/` elsewhere. */
+  roots: string[];
+  /** The one of `roots` this folder is on. */
+  root: string;
+}
+
+/**
+ * One entry from a downloader: an album to open, or a track to preview and download. Every
+ * field but `id`, `kind` and `title` is optional: some sources give little more than a name.
+ * `id` is the plugin's own; the server hands it back as it is.
+ */
+export interface DownloaderItem extends Entry {
+  /** Always set once the server tidied the plugin's answer. */
+  kind: 'album' | 'track';
+}
+
+/** A page of entries; `nextCursor` asks for the next one. */
+export interface DownloaderPage {
+  items: DownloaderItem[];
+  nextCursor?: string;
+}
+
+/** One album and a page of its tracks. */
+export interface DownloaderAlbum {
+  album: DownloaderItem;
+  tracks: DownloaderPage;
+}
+
+/** Download a track as a new sound: an optional name, and the entry as it was listed. */
+export const downloadTrackSchema = z
+  .object({
+    name: z.string().optional(),
+    track: z.record(z.string(), z.unknown()).optional(),
+  })
+  .strict();
+export type DownloadTrackRequest = z.infer<typeof downloadTrackSchema>;
+
+/** A plugin folder, as an administrator sees it. */
+export interface AdminPlugin {
+  id: string;
+  folder: string;
+  status: 'loaded' | 'failed';
+  /** Why it did not load, or its last start error. */
+  error: string | null;
+  name: string | null;
+  version: string | null;
+  developer: string | null;
+  source: string | null;
+  icon: string | null;
+  repository: PluginRepository | null;
+  description: Record<string, string>;
+  guide: Record<string, string>;
+  cachePolicy: Record<string, number>;
+  features: string[];
+  needs: string[];
+  functions: string[];
+  /** The variables the plugin reads as `ctx.env`. */
+  env: Record<string, string>;
+}
+
+/** An administrator sets a plugin's variables (the whole set at once). */
+export const setPluginEnvSchema = z
+  .object({
+    env: z
+      .record(
+        z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/, 'Letters, digits and "_" only'),
+        z.string().max(2000),
+      )
+      .refine((env) => Object.keys(env).length <= 50, 'At most 50 variables'),
+  })
+  .strict();
+export type SetPluginEnvRequest = z.infer<typeof setPluginEnvSchema>;
+
 // Errors
 
 export const ERROR_CODES = [
@@ -809,6 +970,10 @@ export const ERROR_CODES = [
   'rate_limited',
   /** The mail server refused or could not be reached: the contact message was not sent. */
   'mail_failed',
+  /** A downloader plugin failed, timed out or its provider answered with an error. */
+  'provider_error',
+  /** A sound's file of a local folder is gone from the server (deleted, or the folder removed). */
+  'file_missing',
   'internal',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

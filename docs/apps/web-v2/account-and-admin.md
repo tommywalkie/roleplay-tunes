@@ -31,6 +31,19 @@ Administrators only: server disk use, the sign-up toggle, default limits, and a 
 search. Per user: role, access, own limits, a password reset link, and delete. Contact messages,
 when the server keeps them, are listed here (read/unread, delete).
 
+The plugins card lists every folder of the plugins folder in rows like Discover's sources: icon,
+name, version and developer. A plugin that loaded shows no status line (there is no on/off
+state); one that failed shows why. Each plugin's variables (name and value) are edited there and saved
+together, applying from its next call. A reload reads the plugins folder again and restarts every
+plugin, with no server restart.
+
+The local folders card lists the server's folders offered as sources in Discover: picture, name,
+path, and what the last scan found (running, failed with its reason, or the number of audio
+files). Adding one opens a folder browser over the server's own file system (inside the container
+under Docker), starting at the data folder; the folder's name fills an empty name. Each folder has
+a name, an optional description and an icon or image; its path never changes once added. A
+rescan reads only new and changed files again; removing a folder keeps its files on disk.
+
 ## Password reset
 
 An admin creates a reset link; it points back at this app, which handles the token.

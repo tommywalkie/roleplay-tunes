@@ -15,6 +15,7 @@ import { registerErrorHandling } from './errors.js';
 import { accountRoutes } from './routes/account.js';
 import { adminRoutes } from './routes/admin.js';
 import { imagesRoutes } from './routes/images.js';
+import { discoverRoutes } from './routes/discover.js';
 import { libraryRoutes } from './routes/library.js';
 import { mixesRoutes } from './routes/mixes.js';
 import { scenesRoutes } from './routes/scenes.js';
@@ -23,12 +24,18 @@ import { tagsRoutes } from './routes/tags.js';
 import { termsRoutes } from './routes/terms.js';
 import { changelogRoutes } from './routes/changelog.js';
 import { contactRoutes } from './routes/contact.js';
+import { downloadersRoutes } from './routes/downloaders.js';
+import { localRoutes } from './routes/local.js';
+import { loadPlugins, stopPlugins } from './plugins/host.js';
+import { scanAllLocalSources, settleScans } from './local.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
     logger: { level: config.logLevel },
     trustProxy: config.trustProxy,
     bodyLimit: 1024 * 1024,
+    // Downloader album and track ids are the plugin's own, often a provider URL or path.
+    routerOptions: { maxParamLength: 2048 },
   });
 
   // The route schemas exist to document the API in Swagger. They must not validate: Fastify's
@@ -38,10 +45,25 @@ export async function buildApp(): Promise<FastifyInstance> {
   app.setValidatorCompiler(() => () => true);
 
   await ensureSchema();
-  for (const dir of [config.audioDir, config.imageDir, config.tmpDir]) {
+  for (const dir of [config.audioDir, config.imageDir, config.localCoversDir, config.tmpDir]) {
     mkdirSync(dir, { recursive: true });
   }
   promoteConfiguredAdmin();
+  // Local folders: indexed again in the background at each start (only changed files are
+  // read again), so the server answers right away.
+  void scanAllLocalSources().catch((error: unknown) =>
+    app.log.warn({ err: error }, 'Local folders scan failed'),
+  );
+  app.addHook('onClose', async () => {
+    await settleScans();
+  });
+  // Downloader plugins, one folder each in the plugins folder: loaded here, each in its own
+  // worker, reloadable from the Admin page. A plugin that fails is listed with its reason,
+  // never fatal.
+  await loadPlugins(app.log);
+  app.addHook('onClose', async () => {
+    await stopPlugins();
+  });
 
   await app.register(helmet, {
     contentSecurityPolicy: {
@@ -138,6 +160,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   accountRoutes(app);
   adminRoutes(app);
   imagesRoutes(app);
+  discoverRoutes(app);
   libraryRoutes(app);
   soundsRoutes(app);
   mixesRoutes(app);
@@ -146,6 +169,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   termsRoutes(app);
   changelogRoutes(app);
   contactRoutes(app);
+  downloadersRoutes(app);
+  localRoutes(app);
 
   serveWebApp(app);
 
