@@ -1,4 +1,4 @@
-import { AudioLines, Check, FlaskConical, FolderOpen, Globe, Puzzle, Scale, TriangleAlert } from 'lucide-react';
+import { AudioLines, FlaskConical, FolderOpen, Globe, Puzzle, Scale } from 'lucide-react';
 import { useDownloaders } from '../api/downloaders';
 import { BrowseRow, describeSource, licenseTierOf, Pill, sourcePath } from '../components/Discover';
 import { Page, PUBLIC_SOURCE_PATH } from '../components/Page';
@@ -45,12 +45,6 @@ export function DiscoverPage() {
                   <Pill icon={plugin.kind === 'local' ? FolderOpen : Puzzle}>
                     {t(plugin.kind === 'local' ? 'discover.kind.local' : 'discover.kind.plugin')}
                   </Pill>
-                  {plugin.kind !== 'local' &&
-                    (plugin.ready ? (
-                      <Pill icon={Check}>{t('discover.ready')}</Pill>
-                    ) : (
-                      <Pill icon={TriangleAlert}>{t('discover.needsSetup')}</Pill>
-                    ))}
                   {plugin.kind !== 'local' && (
                     <Pill icon={FlaskConical}>{t('discover.kind.experimental')}</Pill>
                   )}

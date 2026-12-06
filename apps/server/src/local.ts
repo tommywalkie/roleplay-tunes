@@ -398,7 +398,6 @@ export function toLocalDownloader(row: LocalSourceRow): Downloader {
     trackLicenses: [],
     kind: 'local',
     illustration,
-    ready: true,
   };
 }
 

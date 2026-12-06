@@ -709,8 +709,6 @@ export const fr: Messages = {
   'discover.kind.plugin': 'Plugin',
   'discover.kind.local': 'Dossier local',
   'discover.kind.experimental': 'Expérimental',
-  'discover.needsSetup': 'À configurer',
-  'discover.ready': 'Prêt',
   'discover.licenseTier.various': 'Licences diverses',
   'discover.licenseTier.copyrighted': 'Sous copyright',
   'discover.licenseTier.royaltyFree': 'Libre de droits',

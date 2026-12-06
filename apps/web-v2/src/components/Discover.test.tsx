@@ -85,7 +85,6 @@ const downloader = (over: Partial<Downloader> = {}): Downloader => ({
   functions: ['listPage', 'searchPage'],
   pages: [allPage],
   trackLicenses: [],
-  ready: true,
   ...over,
 });
 
@@ -183,7 +182,7 @@ describe('Discover', () => {
       '/api/downloaders': list(
         downloader({ id: 'one', name: 'Source One', trackLicenses: ['CC0 1.0'] }),
         downloader({ id: 'two', name: 'Source Two', trackLicenses: ['CC0 1.0', 'private-use'] }),
-        downloader({ id: 'three', name: 'Source Three', trackLicenses: [], ready: false }),
+        downloader({ id: 'three', name: 'Source Three', trackLicenses: [] }),
         downloader({ id: 'local-1', name: 'Server music', kind: 'local', trackLicenses: ['CC BY 4.0', 'CC BY-SA 4.0'] }),
       ),
     });
@@ -202,27 +201,23 @@ describe('Discover', () => {
     expect(within(rows[0]).getAllByText('Public library')).toHaveLength(1);
     expect(within(rows[0]).queryByText('Plugin')).not.toBeInTheDocument();
     expect(within(rows[0]).queryByText('Local folder')).not.toBeInTheDocument();
-    // A plugin row: the kind pill, the ready pill, the experimental tag, and the license's label.
+    // A plugin row: the kind pill, the experimental tag, and the single license's own label.
     const one = within(rows[1]);
     expect(one.getByText('Plugin')).toBeInTheDocument();
-    expect(one.getByText('Ready')).toBeInTheDocument();
     expect(one.getByText('Experimental')).toBeInTheDocument();
     expect(one.getByText('CC0 1.0')).toBeInTheDocument();
     // A chevron says the row goes somewhere.
     expect(rows[1].querySelector('svg.lucide-chevron-right')).not.toBeNull();
     // Mixed open and copyrighted licenses: the "various" tier.
     expect(within(rows[2]).getByText('Various licenses')).toBeInTheDocument();
-    // No declared licenses: no license pill at all; required keys missing: a "needs setup" pill.
+    // No declared licenses: no license pill at all.
     const three = within(rows[3]);
     expect(three.getByText('Plugin')).toBeInTheDocument();
-    expect(three.getByText('Needs setup')).toBeInTheDocument();
     expect(three.queryByText(/licenses|Royalty-free|Copyrighted|CC0|CC BY/)).not.toBeInTheDocument();
-    // A local folder: its own kind pill, no ready or experimental tag; royalty-free tier.
+    // A local folder: its own kind pill, no experimental tag; several open licenses read as royalty-free.
     const local = within(rows[4]);
     expect(local.getByText('Local folder')).toBeInTheDocument();
     expect(local.queryByText('Experimental')).not.toBeInTheDocument();
-    expect(local.queryByText('Ready')).not.toBeInTheDocument();
-    expect(local.queryByText('Needs setup')).not.toBeInTheDocument();
     expect(local.getByText('Royalty-free')).toBeInTheDocument();
 
     // The whole row goes into the source.

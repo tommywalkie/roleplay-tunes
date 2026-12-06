@@ -869,8 +869,6 @@ export interface Downloader {
   kind?: 'plugin' | 'local';
   /** A local folder's icon or image, set by the administrator. */
   illustration?: Illustration;
-  /** False when a plugin declares required variables the administrator has not set yet. */
-  ready: boolean;
 }
 
 // Local folders

@@ -238,7 +238,6 @@ describe('GET /api/downloaders', () => {
       functions: expect.any(Array),
       pages: [{ id: 'all', name: { en: 'All' }, features: [], metadataFields: [] }],
       trackLicenses: [],
-      ready: true,
     });
     expect([...full.functions].sort()).toEqual(
       ['cover', 'download', 'getAlbum', 'getTrack', 'listPage', 'searchPage', 'preview'].sort(),

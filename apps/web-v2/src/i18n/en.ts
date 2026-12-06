@@ -695,8 +695,6 @@ export const en = {
   'discover.kind.plugin': 'Plugin',
   'discover.kind.local': 'Local folder',
   'discover.kind.experimental': 'Experimental',
-  'discover.needsSetup': 'Needs setup',
-  'discover.ready': 'Ready',
   'discover.licenseTier.various': 'Various licenses',
   'discover.licenseTier.copyrighted': 'Copyrighted',
   'discover.licenseTier.royaltyFree': 'Royalty-free',

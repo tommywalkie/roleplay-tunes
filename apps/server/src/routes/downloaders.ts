@@ -228,7 +228,6 @@ const downloaderSchema = {
     trackLicenses: { type: 'array', items: { type: 'string' } },
     kind: { type: 'string', enum: ['plugin', 'local'] },
     illustration: { type: 'object', additionalProperties: true },
-    ready: { type: 'boolean' },
   },
 } as const;
 
@@ -291,7 +290,6 @@ function toDownloader(p: Plugin): Downloader {
     functions: p.functions,
     pages: m.pages ?? [],
     trackLicenses: m.trackLicenses ?? [],
-    ready: readyOf(m, pluginEnv(p.id)),
   };
 }
 
