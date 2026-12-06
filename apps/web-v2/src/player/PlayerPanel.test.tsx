@@ -1,7 +1,10 @@
+import type { Illustration } from '@dnd/shared';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { layersToMixItems, PlayerProvider, soundLoop, usePlayer } from '../audio/player';
+import { PreviewProvider, usePreviews } from '../audio/previews';
 import { SoundTile, MixTile } from '../board/tiles';
 import { ToastProvider } from '../components/Toasts';
 import { I18nProvider } from '../i18n';
@@ -44,18 +47,20 @@ function Board() {
 function setup(onSaveAsMix?: (items: ReturnType<typeof layersToMixItems>) => void) {
   const fake = makeFakeEngine();
   render(
-    <I18nProvider initial="en">
-      <ToastProvider>
-        <PlayerProvider sounds={sounds} engine={fake.engine}>
-          {/* The app keeps the page in `main` and the player outside it; the docked player
-              turns `main`'s scrolling off, so the harness holds the same shape. */}
-          <main className="overflow-y-auto">
-            <Board />
-          </main>
-          <PlayerPanel sounds={sounds} onSaveAsMix={onSaveAsMix} />
-        </PlayerProvider>
-      </ToastProvider>
-    </I18nProvider>,
+    <QueryClientProvider client={new QueryClient()}>
+      <I18nProvider initial="en">
+        <ToastProvider>
+          <PlayerProvider sounds={sounds} engine={fake.engine}>
+            {/* The app keeps the page in `main` and the player outside it; the docked player
+                turns `main`'s scrolling off, so the harness holds the same shape. */}
+            <main className="overflow-y-auto">
+              <Board />
+            </main>
+            <PlayerPanel sounds={sounds} onSaveAsMix={onSaveAsMix} />
+          </PlayerProvider>
+        </ToastProvider>
+      </I18nProvider>
+    </QueryClientProvider>,
   );
   const panel = within(screen.getByRole('complementary', { name: 'Now playing' }));
   return { ...fake, panel, user: userEvent.setup() };
@@ -459,20 +464,22 @@ describe('PlayerPanel', () => {
       const all = [crowd, door, drip];
       const mixes = [road, evening, holding];
       render(
-        <I18nProvider initial="en">
-          <ToastProvider>
-            <PlayerProvider sounds={all} mixes={mixes} engine={fake.engine}>
-              <main className="overflow-y-auto">
-                <ul>
-                  <MixTile mix={road} onEdit={() => {}} />
-                  <MixTile mix={evening} onEdit={() => {}} />
-                  <MixTile mix={holding} onEdit={() => {}} />
-                </ul>
-              </main>
-              <PlayerPanel sounds={all} mixes={mixes} />
-            </PlayerProvider>
-          </ToastProvider>
-        </I18nProvider>,
+        <QueryClientProvider client={new QueryClient()}>
+          <I18nProvider initial="en">
+            <ToastProvider>
+              <PlayerProvider sounds={all} mixes={mixes} engine={fake.engine}>
+                <main className="overflow-y-auto">
+                  <ul>
+                    <MixTile mix={road} onEdit={() => {}} />
+                    <MixTile mix={evening} onEdit={() => {}} />
+                    <MixTile mix={holding} onEdit={() => {}} />
+                  </ul>
+                </main>
+                <PlayerPanel sounds={all} mixes={mixes} />
+              </PlayerProvider>
+            </ToastProvider>
+          </I18nProvider>
+        </QueryClientProvider>,
       );
       const panel = within(screen.getByRole('complementary', { name: 'Now playing' }));
       /** The rows of the player list in display order, by their mute button's name. */
@@ -548,5 +555,152 @@ describe('PlayerPanel', () => {
     const { emitError } = setup();
     act(() => emitError({ code: 'LOAD_FAILED', soundId: 'crowd' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Could not load “Tavern crowd”');
+  });
+});
+
+describe('PlayerPanel previews', () => {
+  /** The previews started, standing in for the browser's audio: jsdom cannot play any. */
+  function stubAudio() {
+    const made: FakeAudio[] = [];
+    class FakeAudio extends EventTarget {
+      volume = 1;
+      paused = true;
+      constructor(readonly src: string) {
+        super();
+        made.push(this);
+      }
+      play() {
+        this.paused = false;
+        this.dispatchEvent(new Event('playing'));
+        return Promise.resolve();
+      }
+      pause() {
+        this.paused = true;
+      }
+    }
+    vi.stubGlobal('Audio', FakeAudio);
+    return made;
+  }
+
+  /** What Discover does: a button starting a preview. */
+  function Listen({ from, fromKind }: { from: Illustration; fromKind: 'plugin' | 'local' }) {
+    const previews = usePreviews();
+    return (
+      <button
+        type="button"
+        onClick={() =>
+          previews.toggle({
+            key: 'src:t1',
+            url: '/preview/t1',
+            title: 'Hooked on a Feeling',
+            coverUrl: '/cover.jpg',
+            from,
+            fromKind,
+          })
+        }
+      >
+        Listen
+      </button>
+    );
+  }
+
+  function setupPreviews(
+    from: Illustration = { type: 'image', url: '/plugin-icon.png' },
+    fromKind: 'plugin' | 'local' = 'plugin',
+  ) {
+    const audio = stubAudio();
+    const fake = makeFakeEngine();
+    const onSaveAsMix = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <I18nProvider initial="en">
+          <ToastProvider>
+            <PlayerProvider sounds={sounds} engine={fake.engine}>
+              <PreviewProvider>
+                <main className="overflow-y-auto">
+                  <Board />
+                  <Listen from={from} fromKind={fromKind} />
+                </main>
+                <PlayerPanel sounds={sounds} onSaveAsMix={onSaveAsMix} />
+              </PreviewProvider>
+            </PlayerProvider>
+          </ToastProvider>
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+    const panel = within(screen.getByRole('complementary', { name: 'Now playing' }));
+    return { ...fake, audio, panel, onSaveAsMix, user: userEvent.setup() };
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('lists a preview below what plays only once there is one, with its cover and badge', async () => {
+    const { panel, user } = setupPreviews();
+    expect(panel.queryByRole('region', { name: 'Previews' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Listen' }));
+    const list = within(panel.getByRole('region', { name: 'Previews' }));
+    expect(list.getAllByText('Hooked on a Feeling').length).toBeGreaterThan(0);
+    // The cover, then the badge naming where it comes from.
+    const pictures = [...list.getByRole('listitem').querySelectorAll('img')];
+    expect(pictures.map((img) => img.getAttribute('src'))).toEqual(['/cover.jpg', '/plugin-icon.png']);
+    // Only actions that need nothing from the server: volume, mute, remove.
+    expect(list.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Mute Hooked on a Feeling',
+      'Remove Hooked on a Feeling',
+    ]);
+    // Never part of a mix saved from what plays.
+    expect(panel.getByRole('button', { name: 'Save as a mix' })).toBeDisabled();
+  });
+
+  it.each([
+    ['local', 'lucide-folder-open'],
+    ['plugin', 'lucide-audio-lines'],
+  ] as const)('badges a preview from a %s source without a picture as Discover lists it', async (kind, icon) => {
+    const { panel, user } = setupPreviews({ type: 'none' }, kind);
+    await user.click(screen.getByRole('button', { name: 'Listen' }));
+    const row = within(panel.getByRole('region', { name: 'Previews' })).getByRole('listitem');
+    expect([...row.querySelectorAll('img')].map((img) => img.getAttribute('src'))).toEqual(['/cover.jpg']);
+    // The badge is the last picture of the row.
+    const badge = row.querySelector('span[aria-hidden].absolute.-right-1');
+    expect(badge?.querySelector(`svg.${icon}`)).not.toBeNull();
+  });
+
+  it('mutes, sets the volume of, and removes a preview', async () => {
+    const { panel, audio, user } = setupPreviews();
+    await user.click(screen.getByRole('button', { name: 'Listen' }));
+    const list = within(panel.getByRole('region', { name: 'Previews' }));
+    await user.click(list.getByRole('button', { name: 'Mute Hooked on a Feeling' }));
+    expect(audio[0].volume).toBe(0);
+    await user.click(list.getByRole('button', { name: 'Unmute Hooked on a Feeling' }));
+    expect(audio[0].volume).toBe(1);
+    fireEvent.change(list.getByRole('slider', { name: /Hooked on a Feeling/ }), { target: { value: '0.5' } });
+    expect(audio[0].volume).toBeCloseTo(0.5);
+    await user.click(list.getByRole('button', { name: 'Remove Hooked on a Feeling' }));
+    expect(audio[0].paused).toBe(true);
+    expect(panel.queryByRole('region', { name: 'Previews' })).not.toBeInTheDocument();
+  });
+
+  it('pauses and resumes a preview with the player, and Stop all ends it', async () => {
+    const { panel, audio, user } = setupPreviews();
+    await user.click(screen.getByRole('button', { name: 'Listen' }));
+    await user.click(panel.getByRole('button', { name: 'Pause' }));
+    expect(audio[0].paused).toBe(true);
+    await user.click(panel.getByRole('button', { name: 'Resume' }));
+    expect(audio[0].paused).toBe(false);
+    await user.click(panel.getByRole('button', { name: 'Stop all' }));
+    expect(audio[0].paused).toBe(true);
+    expect(panel.queryByRole('region', { name: 'Previews' })).not.toBeInTheDocument();
+  });
+
+  it('pauses a preview together with a playing mix', async () => {
+    const { panel, audio, engine, user } = setupPreviews();
+    await user.click(screen.getByRole('button', { name: /^Tavern evening/ }));
+    await user.click(screen.getByRole('button', { name: 'Listen' }));
+    await user.click(panel.getByRole('button', { name: 'Pause' }));
+    expect(engine.getSnapshot().status).toBe('paused');
+    expect(audio[0].paused).toBe(true);
+    await user.click(panel.getByRole('button', { name: 'Resume' }));
+    expect(engine.getSnapshot().status).not.toBe('paused');
+    expect(audio[0].paused).toBe(false);
   });
 });

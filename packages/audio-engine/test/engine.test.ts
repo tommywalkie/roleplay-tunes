@@ -257,6 +257,41 @@ describe('starting a mix', () => {
     expect(layerNodes(rain).voice.gain.valueAt(1)).toBeCloseTo(1);
     expect(layerNodes(wind).voice.gain.valueAt(1)).toBeCloseTo(1);
   });
+
+  it('keeps a layer removed during the wait silent when the mix starts', async () => {
+    vi.useFakeTimers();
+    const { engine, ctx, fetchSound } = setup({
+      sounds: { rain: { seconds: 60 }, wind: { seconds: 30 } },
+    });
+    let release!: () => void;
+    fetchSound.mockImplementation((d) =>
+      d.id === 'wind'
+        ? new Promise<ArrayBuffer>((r) => {
+            release = () => r(encodeFakeAudio({ seconds: 30 }));
+          })
+        : Promise.resolve(encodeFakeAudio({ seconds: 60 })),
+    );
+
+    engine.playMix({
+      id: 'm',
+      name: 'Rain and wind',
+      layers: [layer('l1', 'rain'), layer('l2', 'wind')],
+    });
+    await flush();
+    const rain = ctx.sources().find((s) => s.buffer?.duration === 60)!;
+    const rainVoice = layerNodes(rain).voice;
+    engine.removeLayer('l1', { fadeSec: 0.5 });
+
+    release();
+    await flush();
+
+    // Wind fades in; rain, removed while it waited, stays silent through its fade-out (a
+    // fade-in would peak at 0.3 s, before that fade-out ends at 0.5 s).
+    const wind = ctx.sources().find((s) => s.buffer?.duration === 30)!;
+    const now = ctx.currentTime;
+    expect(layerNodes(wind).voice.gain.valueAt(now + 1)).toBeCloseTo(1);
+    expect(rainVoice.gain.valueAt(now + 0.3)).toBeCloseTo(0);
+  });
 });
 
 describe('mix switching & transport', () => {

@@ -13,6 +13,15 @@ sounds and mixes can also be added to the library of other users.
 - **Images** — uploaded illustration files; several items may share one, and it counts against
   the storage of the account that uploaded it.
 
+## Local folders
+
+Each local folder keeps an **index** of its audio files: path, size and modification time, with
+the tags read from the file (title, artists, album, year, track number, length) and its cover. A
+scan reads a file's tags only when it is new or its size or modification time changed, and drops
+files no longer there. Covers are stored once per distinct picture, outside the users' images. A
+file's id comes from its folder and path, so a file put back in place keeps it. A sound saved
+from a folder points at its index entry; while that entry is missing, the sound is unavailable.
+
 ## Per-user values on items they did not upload
 
 Kept beside the item and layered on when served, with a null field following the owner's value:

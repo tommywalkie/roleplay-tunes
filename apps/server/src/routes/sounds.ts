@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { basename, extname } from 'node:path';
+import { existsSync } from 'node:fs';
+import { copyFile, mkdir, stat } from 'node:fs/promises';
+import { basename, dirname, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
-import { eq, inArray, or } from 'drizzle-orm';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { parseFile } from 'music-metadata';
 import {
@@ -25,6 +27,14 @@ import { db } from '../db/index.js';
 import { images, scenes, soundLoops, soundVolumes, sounds } from '../db/schema.js';
 import { AppError, forbidden, invalid, notFound, parse } from '../errors.js';
 import { illustrationValues, toIllustration } from '../illustrations.js';
+import {
+  coverPath,
+  forgetLocalFile,
+  localFile,
+  localFileIndexed,
+  localFilePath,
+  type LocalFileRow,
+} from '../local.js';
 import { effectiveLimits, storageUsed } from '../settings.js';
 import {
   addedSoundIds,
@@ -42,6 +52,7 @@ import {
 import {
   audioPath,
   detectAudioType,
+  imagePath,
   receiveUpload,
   removeFile,
   storeAudio,
@@ -104,6 +115,8 @@ export const soundResponse = {
     illustration: { type: 'object', additionalProperties: true },
     sceneIds: { type: 'array', items: { type: 'string' } },
     ...taggedResponse,
+    linked: { type: 'boolean', description: 'Its audio is a file of a local folder of the server, linked rather than copied' },
+    unavailable: { type: 'boolean', description: 'Its linked file is gone: it cannot play' },
     createdAt: { type: 'string', format: 'date-time' },
     updatedAt: { type: 'string', format: 'date-time' },
   },
@@ -167,6 +180,8 @@ export function toSound(row: CountedSound, view: SoundView): Sound {
     sceneIds: view.sceneIds,
     synonyms: view.synonyms,
     categoryIds: view.categoryIds,
+    linked: row.localFileId !== null,
+    unavailable: row.localFileId !== null && !localFileIndexed(row.localFileId),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -291,6 +306,94 @@ export async function createSoundFromTemp(
     throw error;
   }
   return soundFor(user.id, { ...row, addedCount: 0 }, 'owner');
+}
+
+/**
+ * Creates a sound linked to a file of a local folder: no copy and no storage used, its audio
+ * is served from the folder. Its name and details come from the file's tags, and its cover
+ * becomes the user's image, stored once per user even across a whole album.
+ */
+export async function createLinkedSound(
+  user: Awaited<ReturnType<typeof requireUser>>,
+  file: LocalFileRow,
+  name: string,
+): Promise<Sound> {
+  const where = localFilePath(file);
+  if (!where || !existsSync(join(where.root, ...where.relPath.split('/')))) {
+    forgetLocalFile(file.id);
+    throw new AppError(404, 'file_missing', 'This file is gone from the server');
+  }
+
+  // The cover: the image of this user's already made from the same picture, else a new one.
+  let image: { key: string; bytes: number; isNew: boolean; cleanup?: () => Promise<void> } | undefined;
+  if (file.coverHash) {
+    const reused = db
+      .select({ key: images.key, bytes: images.bytes })
+      .from(images)
+      .where(and(eq(images.ownerId, user.id), eq(images.sourceHash, file.coverHash)))
+      .get();
+    if (reused) image = { ...reused, isNew: false };
+    else if (existsSync(coverPath(file.coverHash))) {
+      // Already a square webp of the image size: copied as is into the user's images.
+      try {
+        const key = randomUUID();
+        const target = imagePath(user.id, key);
+        await mkdir(dirname(target), { recursive: true });
+        await copyFile(coverPath(file.coverHash), target);
+        const { size } = await stat(target);
+        image = { key, bytes: size, isNew: true, cleanup: () => removeFile(target) };
+      } catch {
+        // A cover is a bonus: the sound is saved without one.
+      }
+    }
+  }
+
+  const now = new Date();
+  try {
+    const row = db.transaction(() => {
+      if (image?.isNew) {
+        db.insert(images)
+          .values({
+            key: image.key,
+            ownerId: user.id,
+            bytes: image.bytes,
+            sourceHash: file.coverHash,
+            createdAt: now,
+          })
+          .run();
+      }
+      return db
+        .insert(sounds)
+        .values({
+          id: randomUUID(),
+          ownerId: user.id,
+          name,
+          artists: file.artists,
+          album: file.album,
+          year: file.year,
+          fileKey: `local:${file.id}`,
+          localFileId: file.id,
+          mimeType: file.mimeType,
+          sizeBytes: file.sizeBytes,
+          durationSec: file.durationSec,
+          defaultMode: file.durationSec <= ONESHOT_MAX_SEC ? 'oneshot' : 'loop',
+          defaultVolume: DEFAULT_VOLUME,
+          intervalMinSec: DEFAULT_INTERVAL_MIN_SEC,
+          intervalMaxSec: DEFAULT_INTERVAL_MAX_SEC,
+          ...(image
+            ? { illustrationType: 'image' as const, imageKey: image.key, imageBytes: image.bytes }
+            : {}),
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning()
+        .get();
+    });
+    return soundFor(user.id, { ...row, addedCount: 0 }, 'owner');
+  } catch (error) {
+    await image?.cleanup?.();
+    throw error;
+  }
 }
 
 /**
@@ -692,7 +795,8 @@ export function soundsRoutes(app: FastifyInstance) {
     if (access !== 'owner') throw forbidden('Only the owner of this sound can delete it');
     db.delete(sounds).where(eq(sounds.id, row.id)).run();
     prune();
-    await removeFile(audioPath(row.fileKey));
+    // A linked sound's audio is a file of a local folder: it stays where it is.
+    if (row.localFileId === null) await removeFile(audioPath(row.fileKey));
     await releaseImages([row.imageKey]);
     return reply.code(204).send();
   });
@@ -716,6 +820,20 @@ export function soundsRoutes(app: FastifyInstance) {
     const { id } = request.params as { id: string };
     const row = db.select().from(sounds).where(eq(sounds.id, id)).get();
     if (!row || (row.ownerId !== user.id && !row.isPublic)) throw notFound('Sound');
+    if (row.localFileId !== null) {
+      // A linked file is served from its folder. One found gone is dropped from the index
+      // at once, so the sound shows as unavailable without waiting for the next scan.
+      const file = localFile(row.localFileId);
+      const where = file ? localFilePath(file) : null;
+      if (!file || !where || !existsSync(join(where.root, ...where.relPath.split('/')))) {
+        if (file) forgetLocalFile(file.id);
+        throw new AppError(404, 'file_missing', 'The file of this sound is gone from the server');
+      }
+      // The file may change on disk: the browser checks it again instead of keeping it a year.
+      reply.header('cache-control', 'private, no-cache');
+      reply.type(row.mimeType);
+      return reply.sendFile(where.relPath, where.root, { cacheControl: false });
+    }
     reply.header('cache-control', 'private, max-age=31536000, immutable');
     reply.type(row.mimeType);
     return reply.sendFile(row.fileKey, { cacheControl: false });

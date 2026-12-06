@@ -107,6 +107,8 @@ export interface Config {
   databasePath: string;
   audioDir: string;
   imageDir: string;
+  /** Covers read from the files of local folders, one per distinct picture. */
+  localCoversDir: string;
   tmpDir: string;
   publicUrl: string;
   trustedOrigins: string[];
@@ -230,6 +232,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     databasePath: isTest ? ':memory:' : resolve(dataDir, 'app.db'),
     audioDir: resolve(dataDir, 'audio'),
     imageDir: resolve(dataDir, 'images'),
+    localCoversDir: resolve(dataDir, 'local-covers'),
     tmpDir: resolve(dataDir, 'tmp'),
     publicUrl: env.PUBLIC_URL.replace(/\/+$/, ''),
     trustedOrigins: env.TRUSTED_ORIGINS.split(',')

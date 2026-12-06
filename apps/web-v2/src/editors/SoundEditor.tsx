@@ -22,6 +22,7 @@ import { Thumb, type IllustrationDraft } from '../components/Illustration';
 import { IllustrationField, illustrationChanges } from '../components/IllustrationField';
 import { FALLBACK_ICONS, KIND_ICONS, MODE_ICONS, MODE_LABELS, MODE_ORDER } from '../components/kinds';
 import { PickField } from '../components/PickField';
+import { useToast } from '../components/Toasts';
 import { SOUND_DETAILS, type SoundMetaKey } from '../components/SoundDetails';
 import { Button, ErrorNote, Fader, Field, Percent, Segmented, TextInput } from '../components/ui';
 import { useI18n } from '../i18n';
@@ -56,6 +57,7 @@ export function SoundEditor({
   const { t, errorText, duration } = useI18n();
   const save = useSaveSound();
   const remove = useDelete('sounds');
+  const toast = useToast();
   const unlink = useLibraryEntry('sounds');
   const owned = sound.access === 'owner';
 
@@ -178,7 +180,14 @@ export function SoundEditor({
         owned ? (
           <EditorFooter
             onCancel={onClose}
-            onDelete={() => remove.mutate(sound.id, { onSuccess: onClose })}
+            onDelete={() =>
+              remove.mutate(sound.id, {
+                onSuccess: () => {
+                  toast(t('toast.deleted', { name: sound.name }), 'success');
+                  onClose();
+                },
+              })
+            }
             saving={save.isPending}
             deleting={remove.isPending}
             canSave={name.trim().length > 0}

@@ -20,6 +20,13 @@ loop settings. A "once" sound has no such menu.
 
 **Save as a mix.** A new mix can be started from what is looping right now.
 
+**Previews.** A Discover preview shows in its own list below what plays, only while there is
+one, with a small badge on its cover naming where it comes from: the local folder's picture, the
+plugin's icon, or, without one, the icon Discover lists that kind of source with. One plays at a time and goes on while the
+user browses. Its row offers only what needs nothing from the server or the library: volume,
+mute and remove. Its loudness follows the master volume; Pause and Stop all apply to it; it is
+never part of a mix saved from what plays. With nothing else playing, the player's title names it.
+
 ## Playback rules
 
 - The engine plays one set of layers at a time, plus one-shots on top.

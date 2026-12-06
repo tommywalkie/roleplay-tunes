@@ -2,7 +2,7 @@
  * Server-wide settings stored in the database, and the limits that apply to one user
  *: a per-user override wins over the server default.
  */
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { DEFAULT_LIMITS, LIMIT_KEYS, type LimitKey, type Limits, type Usage } from '@dnd/shared';
 import { db } from './db/index.js';
 import { appSettings, images, mixes, scenes, sounds, users } from './db/schema.js';
@@ -83,7 +83,8 @@ export function storageUsed(userId: string): number {
     db
       .select({ total: sql<number>`coalesce(sum(${sounds.sizeBytes}), 0)` })
       .from(sounds)
-      .where(eq(sounds.ownerId, userId))
+      // A sound linked to a local folder's file takes no room of the user's.
+      .where(and(eq(sounds.ownerId, userId), isNull(sounds.localFileId)))
       .get()?.total ?? 0;
   const imageBytes =
     db

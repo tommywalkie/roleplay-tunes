@@ -8,7 +8,7 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import {
   useAcceptTerms,
@@ -21,7 +21,8 @@ import {
 } from '../api/hooks';
 import { termsAwait } from '@dnd/shared';
 import { MixEditor, type ItemDraft } from '../editors/MixEditor';
-import { PlayerProvider } from '../audio/player';
+import { PlayerProvider, usePlayer } from '../audio/player';
+import { PreviewProvider } from '../audio/previews';
 import { Credit, Mark, Wordmark } from '../components/Brand';
 import { StorageMeter } from '../components/StorageMeter';
 import { TermsDialog } from '../components/TermsDialog';
@@ -59,6 +60,12 @@ const RAIL_EXTRA: NavItem[] = [{ to: '/settings', label: 'nav.settings', icon: S
 const ADMIN_NAV: NavItem = { to: '/admin', label: 'nav.admin', icon: ShieldCheck };
 
 /** Sounds the player can play: the user's own and added ones, and the public ones to preview. */
+/** Discover's previews, at the player's master volume. */
+function PlayerPreviews({ children }: { children: ReactNode }) {
+  const { snapshot } = usePlayer();
+  return <PreviewProvider masterVolume={snapshot.masterVolume}>{children}</PreviewProvider>;
+}
+
 function playableSounds(own: Sound[], shared: Sound[]): Sound[] {
   const ids = new Set(own.map((s) => s.id));
   return [...own, ...shared.filter((s) => !ids.has(s.id))];
@@ -103,6 +110,7 @@ export function AppShell({ me }: { me: Me }) {
 
   return (
     <PlayerProvider sounds={sounds} mixes={mixes}>
+      <PlayerPreviews>
       {/* Phones and tablets: tab bar and docked player. Desktop: rail and player column. */}
       <div className="grid h-full grid-cols-1 lg:grid-cols-[232px_minmax(0,1fr)_344px]">
         <nav
@@ -207,6 +215,7 @@ export function AppShell({ me }: { me: Me }) {
           </ul>
         </nav>
       </div>
+      </PlayerPreviews>
     </PlayerProvider>
   );
 }

@@ -40,7 +40,7 @@ export function AlbumPage() {
 }
 
 function AlbumTracks({ source, albumId }: { source: Downloader; albumId: string }) {
-  const { t } = useI18n();
+  const { t, tn } = useI18n();
   const album = useDownloaderAlbum(source.id, albumId);
   // Back to the list it was opened from (latest, albums, a search), else to its source.
   const origin = albumOriginOf(useLocation().state) ?? {
@@ -60,12 +60,24 @@ function AlbumTracks({ source, albumId }: { source: Downloader; albumId: string 
       parent={origin}
     >
       <div className="flex max-w-[1040px] flex-col gap-5 pb-16 lg:pb-0">
-        {opened && (opened.coverUrl || opened.artists || opened.year) && (
-          <div className="flex items-center gap-3">
-            <Cover src={coverSrc(source, opened.coverUrl)} fallback={FALLBACK_ICONS.mix} />
-            <span className="min-w-0 truncate text-[13px] leading-5 text-ink-2">
-              {[opened.artists, opened.year].filter(Boolean).join(' · ')}
-            </span>
+        {opened && (opened.coverUrl || opened.artists || opened.year || opened.trackCount) && (
+          // The album's head: the page title already names it, so this is cover and details.
+          <div className="flex items-center gap-4">
+            <Cover src={coverSrc(source, opened.coverUrl)} fallback={FALLBACK_ICONS.mix} large />
+            <div className="flex min-w-0 flex-col gap-1">
+              {opened.artists && (
+                <span className="truncate text-[15px] leading-5 font-medium text-ink">
+                  {opened.artists}
+                </span>
+              )}
+              {(opened.year || opened.trackCount) && (
+                <span className="truncate text-[13px] leading-5 text-ink-2">
+                  {[opened.year, opened.trackCount ? tn('discover.tracks', opened.trackCount) : null]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              )}
+            </div>
           </div>
         )}
         <Listing listing={listing} renderItem={(track) => rows.row(track, true)} />

@@ -27,6 +27,7 @@ import {
 import { RemoveSoundDialog, soundUsage } from '../components/RemoveSoundDialog';
 import { sorted, type Sort } from '../components/Sort';
 import { TileGrid } from '../components/Tile';
+import { useToast } from '../components/Toasts';
 import { Button, cx, EmptyState } from '../components/ui';
 import { useI18n } from '../i18n';
 
@@ -72,6 +73,7 @@ export function PublicSourcePage() {
 
   // One hook for the whole list: a removal in flight greys every sound's button, not just its own.
   const soundsEntry = useLibraryEntry('sounds');
+  const toast = useToast();
   /** What the user owns, to say where an added sound sits before it goes. */
   const board = useMemo(
     () => ({ mixes: ownMixes.data ?? [], scenes: ownScenes.data ?? [] }),
@@ -114,7 +116,11 @@ export function PublicSourcePage() {
         usage.blockingMixes.length >
       0;
     if (used) setRemovingSound(sound);
-    else soundsEntry.mutate({ id: sound.id, add: false });
+    else
+      soundsEntry.mutate(
+        { id: sound.id, add: false },
+        { onSuccess: () => toast(t('toast.libraryRemoved', { name: sound.name }), 'success') },
+      );
   };
 
   /**
@@ -200,7 +206,14 @@ export function PublicSourcePage() {
                       access: entry.sound.access,
                       busy: soundsEntry.isPending,
                       active: entry.sound.id === removingSound?.id,
-                      onAdd: () => soundsEntry.mutate({ id: entry.sound.id, add: true }),
+                      onAdd: () =>
+                        soundsEntry.mutate(
+                          { id: entry.sound.id, add: true },
+                          {
+                            onSuccess: () =>
+                              toast(t('toast.libraryAdded', { name: entry.sound.name }), 'success'),
+                          },
+                        ),
                       onRemove: () => removeSound(entry.sound),
                     })}
                   />

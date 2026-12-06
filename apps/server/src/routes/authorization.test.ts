@@ -123,6 +123,7 @@ const PROTECTED: RouteCase[] = [
   { method: 'GET', route: '/api/downloaders/:id/tracks/:trackId/preview' },
   { method: 'GET', route: '/api/downloaders/:id/cover' },
   { method: 'POST', route: '/api/downloaders/:id/tracks/:trackId/download', body: { track: {} } },
+  { method: 'GET', route: '/api/local/covers/:hash' },
 ];
 
 // Admin routes - they have their own test below since they need different resource handling
@@ -146,6 +147,13 @@ const ADMIN_ROUTES: RouteCase[] = [
   { method: 'GET', route: '/api/admin/plugins' },
   { method: 'PUT', route: '/api/admin/plugins/:id/env', body: { env: {} } },
   { method: 'POST', route: '/api/admin/plugins/reload' },
+  { method: 'GET', route: '/api/admin/local-sources' },
+  { method: 'POST', route: '/api/admin/local-sources', body: { name: 'Music', path: '/' } },
+  { method: 'PATCH', route: '/api/admin/local-sources/:id', body: { name: 'Hijacked' } },
+  { method: 'DELETE', route: '/api/admin/local-sources/:id' },
+  { method: 'POST', route: '/api/admin/local-sources/:id/rescan' },
+  { method: 'PUT', route: '/api/admin/local-sources/:id/image' },
+  { method: 'GET', route: '/api/admin/folders' },
 ];
 
 // The rules are read before anyone has an account, so the locale route is public. The

@@ -157,7 +157,7 @@ const rowOf = async (name: string) => within((await screen.findByText(name)).clo
 beforeEach(() => {
   // The row display, where each item carries its add or remove button; the other displays
   // carry them in the item's menu (covered at the end).
-  localStorage.setItem('ambiance.view.discover', JSON.stringify({ layout: 'list' }));
+  localStorage.setItem('roleplay-tunes.view.discover', JSON.stringify({ layout: 'list' }));
   // jsdom has no matchMedia; the filters menu keeps one.
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: true,
@@ -190,7 +190,7 @@ describe('PublicSourcePage', () => {
   });
 
   it('offers add as an option of a tile’s menu, with no editor', async () => {
-    localStorage.setItem('ambiance.view.discover', JSON.stringify({ layout: 'classic' }));
+    localStorage.setItem('roleplay-tunes.view.discover', JSON.stringify({ layout: 'classic' }));
     const { user, fetchMock } = renderLibrary();
     await user.click(await screen.findByRole('button', { name: 'Play options for Harbor bells' }));
     expect(screen.queryByRole('menuitem', { name: /^Edit/ })).toBeNull();
@@ -202,7 +202,7 @@ describe('PublicSourcePage', () => {
   });
 
   it('offers remove in the menu of an added item, and neither on one’s own', async () => {
-    localStorage.setItem('ambiance.view.discover', JSON.stringify({ layout: 'classic' }));
+    localStorage.setItem('roleplay-tunes.view.discover', JSON.stringify({ layout: 'classic' }));
     const { user } = renderLibrary();
     await user.click(await screen.findByRole('button', { name: 'Edit Night watch' }));
     await user.click(screen.getByRole('menuitem', { name: /^Remove Night watch from my library/ }));

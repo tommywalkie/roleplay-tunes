@@ -1,4 +1,4 @@
-import { AudioLines, Globe } from 'lucide-react';
+import { AudioLines, FolderOpen, Globe } from 'lucide-react';
 import { useDownloaders } from '../api/downloaders';
 import { BrowseRow, describeSource, sourcePath } from '../components/Discover';
 import { Page, PUBLIC_SOURCE_PATH } from '../components/Page';
@@ -33,7 +33,8 @@ export function DiscoverPage() {
             name={plugin.name}
             description={describeSource(plugin, locale)}
             icon={plugin.icon ?? undefined}
-            fallback={AudioLines}
+            illustration={plugin.illustration}
+            fallback={plugin.kind === 'local' ? FolderOpen : AudioLines}
             to={sourcePath(plugin.id)}
           />
         ))}

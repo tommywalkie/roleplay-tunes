@@ -175,7 +175,7 @@ describe('App', () => {
   it('lists public items in Discover’s public library and adds one', async () => {
     signedIn = true;
     // The row display, where each item carries its own add button.
-    localStorage.setItem('ambiance.view.discover', JSON.stringify({ layout: 'list' }));
+    localStorage.setItem('roleplay-tunes.view.discover', JSON.stringify({ layout: 'list' }));
     library = {
       sounds: [
         makeSound({

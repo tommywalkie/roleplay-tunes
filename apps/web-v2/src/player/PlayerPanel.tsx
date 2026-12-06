@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronUp,
   Ellipsis,
+  FolderOpen,
   ListPlus,
   LoaderCircle,
   Pause,
@@ -18,7 +19,9 @@ import {
   Zap,
 } from 'lucide-react';
 import type { LayerState } from '@dnd/audio-engine';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { keys } from '../api/hooks';
 import {
   layerLoop,
   layersToMixItems,
@@ -27,6 +30,7 @@ import {
   usePlayer,
   useSleepTimer,
 } from '../audio/player';
+import { usePreviews } from '../audio/previews';
 import { PausesDialog } from '../board/PausesDialog';
 import { LoopEditorDialog } from '../editors/LoopEditorDialog';
 import { Thumb } from '../components/Illustration';
@@ -65,6 +69,8 @@ export function PlayerPanel({
   const timer = useSleepTimer();
   const clock = useClock();
   const toast = useToast();
+  const previews = usePreviews();
+  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   // Below `lg` the player is docked and opens upward; there it stands over the page like a
   // dialog, and the page must not scroll behind it. Wider screens show it as a column,
@@ -78,14 +84,18 @@ export function PlayerPanel({
 
   useEffect(
     () =>
-      player.onLoadError((soundId) =>
-        toast(
-          t('player.loadError', {
-            name: (soundId && byId.get(soundId)?.name) || t('player.unknownSound'),
-          }),
-          'error',
-        ),
-      ),
+      player.onLoadError((soundId) => {
+        const sound = soundId ? byId.get(soundId) : undefined;
+        const name = sound?.name || t('player.unknownSound');
+        if (sound?.linked) {
+          // Most likely its file is gone from the server folder: say so, and fetch the
+          // sounds again so it shows as a dead link.
+          toast(t('sound.unavailableToast', { name }), 'error');
+          void queryClient.invalidateQueries({ queryKey: keys.sounds });
+          return;
+        }
+        toast(t('player.loadError', { name }), 'error');
+      }),
     // Names and language can change: the engine behind the player stays the same for the visit.
     [byId, t],
   );
@@ -106,8 +116,28 @@ export function PlayerPanel({
   const layers = snapshot.mix?.layers ?? [];
   const oneshots = snapshot.activeOneshots;
   const count = layers.length + oneshots.length;
-  const paused = snapshot.status === 'paused';
-  const sounding = snapshot.status === 'playing' || (oneshots.length > 0 && !paused);
+  const enginePaused = snapshot.status === 'paused';
+  // Discover's previews obey Pause and Stop all too. With nothing else playing, they alone
+  // decide whether the player reads as paused.
+  const heard = previews.previews;
+  const paused = enginePaused || (count === 0 && heard.length > 0 && previews.paused);
+  const sounding =
+    snapshot.status === 'playing' ||
+    (oneshots.length > 0 && !enginePaused) ||
+    (heard.some((p) => p.phase === 'playing' && !p.muted) && !previews.paused && !enginePaused);
+  const togglePause = () => {
+    if (paused) {
+      if (enginePaused) player.togglePause();
+      previews.resume();
+    } else {
+      player.togglePause();
+      previews.pause();
+    }
+  };
+  const stopAll = () => {
+    player.stopAll();
+    previews.clear();
+  };
 
   const title = snapshot.mix
     ? snapshot.mix.id === LOOSE_MIX_ID
@@ -115,7 +145,7 @@ export function PlayerPanel({
       : snapshot.mix.name
     : oneshots.length > 0
       ? t('player.custom')
-      : t('player.nothing');
+      : (heard[0]?.title ?? t('player.nothing'));
   const base = paused
     ? t('player.paused')
     : snapshot.status === 'locked' && count > 0
@@ -179,7 +209,7 @@ export function PlayerPanel({
             <Button
               icon={paused ? Play : Pause}
               aria-label={t(paused ? 'player.resume' : 'player.pause')}
-              onClick={player.togglePause}
+              onClick={togglePause}
               className="w-11 px-0 lg:w-auto lg:flex-1 lg:px-3"
             >
               <span className="hidden lg:inline">{t(paused ? 'player.resume' : 'player.pause')}</span>
@@ -187,7 +217,7 @@ export function PlayerPanel({
             <Button
               icon={Square}
               aria-label={t('player.stopAll')}
-              onClick={player.stopAll}
+              onClick={stopAll}
               className="w-11 px-0 lg:w-auto lg:flex-1 lg:px-3"
             >
               <span className="hidden lg:inline">{t('player.stopAll')}</span>
@@ -344,10 +374,97 @@ export function PlayerPanel({
                 ))}
               </ul>
             )}
+            {heard.length > 0 && <PreviewList paused={paused} />}
           </div>
         </div>
       </aside>
     </>
+  );
+}
+
+/**
+ * Discover's previews, laid out like what plays: a track heard before it is saved. Only what
+ * needs nothing from the server or the library: volume, mute, remove. A small Discover badge
+ * on the cover tells them apart.
+ */
+function PreviewList({ paused }: { paused: boolean }) {
+  const { t } = useI18n();
+  const previews = usePreviews();
+  return (
+    <section aria-label={t('player.previews')} className="flex flex-col pt-4">
+      <h2 className="flex items-baseline gap-2 pb-1 pl-2 text-[13px] leading-5 text-ink-2">
+        {t('player.previews')}
+        <span className="font-mono text-[12px] text-ink-3 tabular-nums">{previews.previews.length}</span>
+      </h2>
+      <ul className="flex flex-col gap-0.5">
+        {previews.previews.map((preview) => {
+          const name = preview.title;
+          const live = preview.phase === 'playing' && !preview.muted && !paused;
+          return (
+            <li key={preview.key} className="flex h-16 items-center gap-3 rounded-[10px] px-2">
+              <span className="relative">
+                <Thumb
+                  value={preview.coverUrl ? { type: 'image', url: preview.coverUrl } : { type: 'none' }}
+                  fallback={AudioLines}
+                  lit={live}
+                />
+                {preview.phase === 'loading' && (
+                  <span className="absolute inset-0 flex items-center justify-center rounded-[8px] bg-deep/70">
+                    <Icon icon={LoaderCircle} className="animate-spin text-ink-2" />
+                  </span>
+                )}
+                {/* Where it comes from: the source's picture or icon, else the icon Discover
+                    lists that kind of source with. */}
+                <span aria-hidden className="absolute -right-1 -bottom-1">
+                  <Thumb
+                    value={preview.from}
+                    fallback={preview.fromKind === 'local' ? FolderOpen : AudioLines}
+                    size="size-5"
+                    radius="rounded-[5px]"
+                    iconSize="size-3"
+                  />
+                </span>
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col">
+                <Marquee className={cx('text-[14px] leading-5', preview.muted ? 'text-ink-3' : 'text-ink')}>
+                  {name}
+                </Marquee>
+                <div className="flex items-center gap-2">
+                  <Fader
+                    value={preview.volume}
+                    onChange={(v) => previews.setVolume(preview.key, v)}
+                    label={t('player.volumeOf', { name })}
+                    lit={live}
+                  />
+                  <Percent value={preview.volume} />
+                </div>
+              </div>
+              <div className="flex shrink-0">
+                <Popover wrap label={t(preview.muted ? 'player.unmute' : 'player.mute', { name })} note={t('player.mute.hint')}>
+                  <IconButton
+                    icon={preview.muted ? VolumeX : Volume2}
+                    label={t(preview.muted ? 'player.unmute' : 'player.mute', { name })}
+                    title={undefined}
+                    aria-pressed={preview.muted}
+                    onClick={() => previews.setMuted(preview.key, !preview.muted)}
+                    className="w-10"
+                  />
+                </Popover>
+                <Popover wrap label={t('common.removeItem', { name })} note={t('player.remove.hint')}>
+                  <IconButton
+                    icon={X}
+                    label={t('common.removeItem', { name })}
+                    title={undefined}
+                    onClick={() => previews.remove(preview.key)}
+                    className="w-10"
+                  />
+                </Popover>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

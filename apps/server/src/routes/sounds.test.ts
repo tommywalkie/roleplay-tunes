@@ -1,6 +1,5 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { DiscoverCatalog, Sound } from '@dnd/shared';
@@ -12,6 +11,7 @@ import {
   createScene,
   expectError,
   signUp,
+  taggedWavFile,
   uploadRaw,
   uploadSound,
   wavFile,
@@ -46,45 +46,14 @@ describe('upload', () => {
     expect(long.name).toHaveLength(100);
   });
 
-  /** A WAV carrying an ID3v2.3 tag in an `id3 ` chunk: title, artist, album, year and a cover. */
-  async function taggedWav() {
-    const cover = await sharp({
-      create: { width: 8, height: 8, channels: 3, background: { r: 200, g: 40, b: 40 } },
-    })
-      .png()
-      .toBuffer();
-    const frame = (id: string, data: Buffer) => {
-      const header = Buffer.alloc(10);
-      header.write(id, 0, 'latin1');
-      header.writeUInt32BE(data.length, 4);
-      return Buffer.concat([header, data]);
-    };
-    const text = (id: string, value: string) =>
-      frame(id, Buffer.concat([Buffer.from([0]), Buffer.from(value, 'latin1')]));
-    const frames = Buffer.concat([
-      text('TIT2', 'Tavern Night'),
-      text('TPE1', 'The Bards'),
-      text('TALB', 'Inns of the Realm'),
-      text('TYER', '1999'),
-      frame(
-        'APIC',
-        Buffer.concat([Buffer.from([0]), Buffer.from('image/png\0', 'latin1'), Buffer.from([3, 0]), cover]),
-      ),
-    ]);
-    const size = frames.length;
-    const tag = Buffer.concat([
-      Buffer.from([0x49, 0x44, 0x33, 3, 0, 0]),
-      // A synchsafe size: 7 bits per byte.
-      Buffer.from([(size >> 21) & 0x7f, (size >> 14) & 0x7f, (size >> 7) & 0x7f, size & 0x7f]),
-      frames,
-    ]);
-    const chunk = Buffer.alloc(8);
-    chunk.write('id3 ', 0, 'latin1');
-    chunk.writeUInt32LE(tag.length, 4);
-    const wav = Buffer.concat([wavFile(), chunk, tag]);
-    wav.writeUInt32LE(wav.length - 8, 4);
-    return wav;
-  }
+  const taggedWav = () =>
+    taggedWavFile({
+      title: 'Tavern Night',
+      artist: 'The Bards',
+      album: 'Inns of the Realm',
+      year: '1999',
+      cover: true,
+    });
 
   it('fills the name, details and picture from the file tags', async () => {
     const user = await signUp(app);

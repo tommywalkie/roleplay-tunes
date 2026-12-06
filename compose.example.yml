@@ -13,7 +13,7 @@ services:
       - '3000:3000'
     environment:
       AUTH_SECRET: change-me-to-a-long-random-value # openssl rand -base64 48; keep it between restarts
-      PUBLIC_URL: https://ambiance.example.com # change me: the address people type
+      PUBLIC_URL: https://roleplay-tunes.example.com # change me: the address people type
       ADMIN_EMAIL: you@example.com # change me, and register it right after the first start
 
       # The cache (optional). Without these two lines, and without the `cache` service below,
@@ -34,7 +34,7 @@ services:
       - cache
       - browser.localhost
     networks:
-      - ambiance
+      - roleplay-tunes
 
   cache:
     image: redis:7-alpine
@@ -44,7 +44,7 @@ services:
     volumes:
       - cache:/data
     networks:
-      - ambiance
+      - roleplay-tunes
 
   # The dot in the name is deliberate: Chromium only accepts a Host header that is an IP or
   # a `*.localhost` name, and Docker resolves `browser.localhost` like any service name.
@@ -53,10 +53,10 @@ services:
     restart: unless-stopped
     # Not published on the host: only the app reaches it.
     networks:
-      - ambiance
+      - roleplay-tunes
 
 networks:
-  ambiance:
+  roleplay-tunes:
 
 volumes:
   data:

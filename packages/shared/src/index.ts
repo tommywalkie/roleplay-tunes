@@ -366,6 +366,10 @@ export const soundSchema = z.object({
   illustration: illustrationSchema,
   sceneIds: z.array(z.string()),
   ...taggedFields,
+  /** Its audio is a file of a server folder, linked rather than copied. */
+  linked: z.boolean(),
+  /** A linked file that is gone (deleted, or its folder removed): the sound cannot play. */
+  unavailable: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -822,6 +826,64 @@ export interface Downloader {
   features: string[];
   /** The functions it actually exports: what the app can ask of it. */
   functions: string[];
+  /**
+   * `local` for a folder of the server an administrator added: saving one of its tracks links
+   * the file instead of downloading it. Absent for a plugin.
+   */
+  kind?: 'plugin' | 'local';
+  /** A local folder's icon or image, set by the administrator. */
+  illustration?: Illustration;
+}
+
+// Local folders
+
+/** How a local folder is described: by the administrator who adds or edits it. */
+export const localSourceFieldsSchema = z
+  .object({
+    name: nameSchema,
+    description: optionalText(DESCRIPTION_MAX).optional(),
+    illustration: illustrationInputSchema.optional(),
+  })
+  .strict();
+
+/** Add a local folder: its details, and the absolute path of the folder on the server. */
+export const createLocalSourceSchema = localSourceFieldsSchema.extend({
+  path: z.string().trim().min(1).max(4096),
+});
+export type CreateLocalSourceRequest = z.infer<typeof createLocalSourceSchema>;
+
+/** Edit a local folder: its details only; its path never changes. */
+export const updateLocalSourceSchema = localSourceFieldsSchema.partial().strict();
+export type UpdateLocalSourceRequest = z.infer<typeof updateLocalSourceSchema>;
+
+/** A local folder, as an administrator sees it. */
+export interface AdminLocalSource {
+  id: string;
+  name: string;
+  description: string | null;
+  path: string;
+  illustration: Illustration;
+  /** Readable audio files the last scan found. */
+  fileCount: number;
+  /** A scan is running now. */
+  scanning: boolean;
+  scannedAt: string | null;
+  /** What stopped the last scan (the folder is gone, unreadable…), or null. */
+  scanError: string | null;
+}
+
+/** One folder of the server, for the folder picker: its subfolders and its audio files. */
+export interface FolderListing {
+  path: string;
+  /** The folder above, or null at the top. */
+  parent: string | null;
+  folders: { name: string; path: string }[];
+  /** Audio files directly inside it (not in subfolders). */
+  audioFiles: number;
+  /** The tops of the server's file systems: its drives on Windows, `/` elsewhere. */
+  roots: string[];
+  /** The one of `roots` this folder is on. */
+  root: string;
 }
 
 /**
@@ -910,6 +972,8 @@ export const ERROR_CODES = [
   'mail_failed',
   /** A downloader plugin failed, timed out or its provider answered with an error. */
   'provider_error',
+  /** A sound's file of a local folder is gone from the server (deleted, or the folder removed). */
+  'file_missing',
   'internal',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

@@ -6,6 +6,8 @@
  * (latest, search, listAlbums, getAlbum, getTrack, preview, download, cover), tidies what they
  * answer, and turns a download into an upload of the caller's.
  */
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { ENTRY_TEXT_FIELDS } from '@dnd/plugin-sdk';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -31,9 +33,20 @@ import {
   setPluginEnv,
   type Plugin,
 } from '../plugins/host.js';
+import {
+  forgetLocalFile,
+  localAlbum,
+  localAlbums,
+  localDownloaders,
+  localLatest,
+  localSearch,
+  localSource,
+  localTrackOf,
+  toLocalTrack,
+} from '../local.js';
 import { effectiveLimits } from '../settings.js';
 import { receiveUpload, removeFile, storeImage } from '../storage.js';
-import { createSoundFromTemp, soundResponse, SOUND_DETAIL_KEYS } from './sounds.js';
+import { createLinkedSound, createSoundFromTemp, soundResponse, SOUND_DETAIL_KEYS } from './sounds.js';
 
 // What plugins answer, tidied: unknown fields dropped, wrong types ignored, nothing thrown.
 
@@ -172,6 +185,8 @@ const downloaderSchema = {
     cachePolicy: { type: 'object', additionalProperties: { type: 'number' } },
     features: { type: 'array', items: { type: 'string' } },
     functions: { type: 'array', items: { type: 'string' } },
+    kind: { type: 'string', enum: ['plugin', 'local'] },
+    illustration: { type: 'object', additionalProperties: true },
   },
 } as const;
 
@@ -294,7 +309,15 @@ export function downloadersRoutes(app: FastifyInstance) {
     },
     async (request) => {
       await requireUser(request);
-      return { downloaders: allPlugins().filter((p) => p.status === 'loaded').map(toDownloader) };
+      return {
+        downloaders: [
+          ...allPlugins()
+            .filter((p) => p.status === 'loaded')
+            .map(toDownloader),
+          // The server's own folders, after the plugins.
+          ...localDownloaders(),
+        ],
+      };
     },
   );
 
@@ -314,6 +337,7 @@ export function downloadersRoutes(app: FastifyInstance) {
       await requireUser(request);
       const { id } = params(request);
       const { cursor } = parse(pageQuery, request.query);
+      if (localSource(id)) return localLatest(id, cursor);
       const p = pluginWith(id, 'latest');
       return toPage(await viaPlugin(p, () => p.call('latest', { cursor })));
     },
@@ -339,6 +363,7 @@ export function downloadersRoutes(app: FastifyInstance) {
       await requireUser(request);
       const { id } = params(request);
       const { q, cursor } = parse(searchQuery, request.query);
+      if (localSource(id)) return localSearch(id, q, cursor);
       const p = pluginWith(id, 'search');
       return toPage(await viaPlugin(p, () => p.call('search', { query: q, cursor })));
     },
@@ -360,6 +385,7 @@ export function downloadersRoutes(app: FastifyInstance) {
       await requireUser(request);
       const { id } = params(request);
       const { q, cursor } = parse(albumsQuery, request.query);
+      if (localSource(id)) return localAlbums(id, q || undefined, cursor);
       const p = pluginWith(id, 'listAlbums');
       const page = toPage(await viaPlugin(p, () => p.call('listAlbums', { query: q || undefined, cursor })));
       for (const item of page.items) item.kind = 'album';
@@ -389,6 +415,11 @@ export function downloadersRoutes(app: FastifyInstance) {
       await requireUser(request);
       const { id, albumId } = params(request);
       const { cursor } = parse(pageQuery, request.query);
+      if (localSource(id)) {
+        const found = localAlbum(id, albumId!, cursor);
+        if (!found) throw notFound('Album');
+        return found;
+      }
       const p = pluginWith(id, 'getAlbum');
       const answer = (await viaPlugin(p, () => p.call('getAlbum', { albumId, cursor }))) as {
         album?: unknown;
@@ -428,6 +459,11 @@ export function downloadersRoutes(app: FastifyInstance) {
     async (request) => {
       await requireUser(request);
       const { id, trackId } = params(request);
+      if (localSource(id)) {
+        const file = localTrackOf(id, trackId!);
+        if (!file) throw notFound('Track');
+        return toLocalTrack(file);
+      }
       const p = pluginWith(id, 'getTrack');
       const track = toItem(await viaPlugin(p, () => p.call('getTrack', { trackId })));
       if (!track) throw new AppError(502, 'provider_error', 'The plugin answered no track');
@@ -454,6 +490,19 @@ export function downloadersRoutes(app: FastifyInstance) {
     async (request, reply) => {
       await requireUser(request);
       const { id, trackId } = params(request);
+      const local = localSource(id);
+      if (local) {
+        // The file itself, from its folder, with Range support.
+        const file = localTrackOf(id, trackId!);
+        if (!file) throw notFound('Track');
+        if (!existsSync(join(local.path, ...file.relPath.split('/')))) {
+          forgetLocalFile(file.id);
+          throw new AppError(404, 'file_missing', 'This file is gone from the server');
+        }
+        reply.header('cache-control', 'no-store');
+        reply.type(file.mimeType);
+        return reply.sendFile(file.relPath, local.path, { cacheControl: false });
+      }
       const p = pluginWith(id, 'preview');
       const source = await viaPlugin(p, () => p.call('preview', { trackId }));
       const opened = await viaPlugin(p, () => p.open(source, 'preview', request.headers.range));
@@ -525,6 +574,13 @@ export function downloadersRoutes(app: FastifyInstance) {
       const user = await requireUser(request);
       const { id, trackId } = params(request);
       const body = parse(downloadTrackSchema, request.body ?? {});
+      if (localSource(id)) {
+        // A local file is linked, never copied: no download, no storage used.
+        const file = localTrackOf(id, trackId!);
+        if (!file) throw notFound('Track');
+        const sound = await createLinkedSound(user, file, soundName(body.name, file.title));
+        return reply.code(201).send(sound);
+      }
       const p = pluginWith(id, 'download');
       const limits = effectiveLimits(user);
 

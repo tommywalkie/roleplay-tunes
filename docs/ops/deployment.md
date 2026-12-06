@@ -16,9 +16,9 @@ production install once it uses migrations.
 
 ```bash
 docker build -t roleplay-tunes .
-docker run -d -p 3000:3000 -v ambiance-data:/data \
+docker run -d -p 3000:3000 -v roleplay-tunes-data:/data \
   -e AUTH_SECRET="$(openssl rand -base64 48)" \
-  -e PUBLIC_URL=https://ambiance.example.com \
+  -e PUBLIC_URL=https://roleplay-tunes.example.com \
   -e ADMIN_EMAIL=you@example.com \
   roleplay-tunes
 ```
@@ -74,6 +74,14 @@ reachable over CDP (a Chromium in its own container, for instance). Locally, lea
 install Playwright's Chromium once (`npx playwright install chromium`, from `apps/server`); it is
 started when a plugin browses and closed after a minute of idling. Without a browser, a plugin that
 needs one is listed as not loaded.
+
+## Local folders
+
+An administrator can offer folders of music already on the server as sources in Discover, from
+the Admin page. The folder browser only sees the server's own file system: under Docker, mount
+the music into the container (read-only is fine) and pick it there. The files are used in place,
+never copied; their index and covers live in the data volume. Scans run at start and from the
+Admin page's rescan.
 
 ## Cache
 

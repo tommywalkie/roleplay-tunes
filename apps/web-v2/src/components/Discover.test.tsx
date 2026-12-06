@@ -4,6 +4,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PreviewProvider } from '../audio/previews';
 import { I18nProvider } from '../i18n';
 import { AlbumPage } from '../pages/AlbumPage';
 import { DiscoverPage } from '../pages/DiscoverPage';
@@ -99,6 +100,7 @@ function renderDiscover(path = '/discover/sources/src/latest') {
     <QueryClientProvider client={client}>
       <I18nProvider initial="en">
         <ToastProvider>
+          <PreviewProvider>
           <MemoryRouter initialEntries={[path]}>
             <Routes>
               <Route path="/discover" element={<DiscoverPage />} />
@@ -109,6 +111,7 @@ function renderDiscover(path = '/discover/sources/src/latest') {
               <Route path="/discover/sources/:id/albums/:albumId" element={<AlbumPage />} />
             </Routes>
           </MemoryRouter>
+          </PreviewProvider>
         </ToastProvider>
       </I18nProvider>
     </QueryClientProvider>,
@@ -148,6 +151,25 @@ describe('Discover', () => {
     expect(screen.getByRole('link', { name: 'Back to Discover' })).toHaveAttribute('href', '/discover');
     await user.click(screen.getByRole('button', { name: 'Browse Latest' }));
     expect(await screen.findByText('Wind howl')).toBeInTheDocument();
+  });
+
+  it('shows a local folder with its own picture and description', async () => {
+    stubFetch({
+      '/api/downloaders': list(
+        downloader({
+          id: 'local-1',
+          name: 'Server music',
+          kind: 'local',
+          description: { en: 'The table’s soundtrack' },
+          illustration: { type: 'image', url: '/api/images/folder.webp' },
+        }),
+      ),
+    });
+    renderDiscover('/discover');
+    const sources = await screen.findByRole('list', { name: 'Sources' });
+    const row = (await within(sources).findByText('Server music')).closest('li')!;
+    expect(row).toHaveTextContent('The table’s soundtrack');
+    expect(row.querySelector('img')).toHaveAttribute('src', '/api/images/folder.webp');
   });
 
   it('says so when the address names no loaded source', async () => {
@@ -261,6 +283,22 @@ describe('Discover', () => {
     expect(calls.map((c) => c.url)).toContain('/api/downloaders/src/albums/al%2F1');
     await user.click(screen.getByRole('link', { name: 'Back to Latest' }));
     expect(await screen.findByText('Night rain')).toBeInTheDocument();
+  });
+
+  it('heads an album page with its artists, then its year and track count, not its title again', async () => {
+    stubFetch({
+      '/api/downloaders': list(downloader({ functions: ['latest', 'getAlbum'] })),
+      '/api/downloaders/src/albums/al1': () =>
+        json(200, {
+          album: track({ id: 'al1', kind: 'album', title: 'Awesome Mix', artists: 'Various', year: '2014', trackCount: 12 }),
+          tracks: page([track({ id: 'f1', title: 'Hooked on a Feeling', albumId: 'al1' })]),
+        }),
+    });
+    renderDiscover('/discover/sources/src/albums/al1');
+    expect(await screen.findByRole('heading', { name: 'Awesome Mix' })).toBeInTheDocument();
+    expect(screen.getByText('Various')).toBeInTheDocument();
+    expect(screen.getByText('2014 · 12 tracks')).toBeInTheDocument();
+    expect(screen.getAllByText('Awesome Mix')).toHaveLength(1);
   });
 
   it('lists what the source offers, one row each, and lists nothing before one is chosen', async () => {

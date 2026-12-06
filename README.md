@@ -65,9 +65,9 @@ One image holds the server and the web app.
 
 ```bash
 docker build -t roleplay-tunes .
-docker run -d -p 3000:3000 -v ambiance-data:/data -v ./plugins:/plugins:ro \
+docker run -d -p 3000:3000 -v roleplay-tunes-data:/data -v ./plugins:/plugins:ro \
   -e AUTH_SECRET="$(openssl rand -base64 48)" \
-  -e PUBLIC_URL=https://ambiance.example.com \
+  -e PUBLIC_URL=https://roleplay-tunes.example.com \
   -e ADMIN_EMAIL=you@example.com \
   roleplay-tunes
 ```

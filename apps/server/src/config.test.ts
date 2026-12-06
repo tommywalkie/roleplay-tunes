@@ -136,9 +136,9 @@ describe('loadConfig', () => {
 
   describe('PUBLIC_URL', () => {
     it.each([
-      ['https://ambiance.example.com/', 'https://ambiance.example.com'],
-      ['https://ambiance.example.com///', 'https://ambiance.example.com'],
-      ['https://ambiance.example.com', 'https://ambiance.example.com'],
+      ['https://roleplay-tunes.example.com/', 'https://roleplay-tunes.example.com'],
+      ['https://roleplay-tunes.example.com///', 'https://roleplay-tunes.example.com'],
+      ['https://roleplay-tunes.example.com', 'https://roleplay-tunes.example.com'],
       ['http://localhost:3000/', 'http://localhost:3000'],
     ])('turns %s into %s', (PUBLIC_URL, expected) => {
       expect(loadConfig({ PUBLIC_URL }).publicUrl).toBe(expected);

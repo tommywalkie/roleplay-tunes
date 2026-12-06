@@ -32,6 +32,7 @@ import { Thumb, type IllustrationDraft } from '../components/Illustration';
 import { IllustrationField, illustrationChanges } from '../components/IllustrationField';
 import { FALLBACK_ICONS, MODE_LABELS, MODE_ORDER } from '../components/kinds';
 import { PickField } from '../components/PickField';
+import { useToast } from '../components/Toasts';
 import {
   Button,
   ErrorNote,
@@ -221,6 +222,7 @@ export function MixEditor({
   const save = useSaveMix();
   const setVolumes = useSetMixVolumes();
   const remove = useDelete('mixes');
+  const toast = useToast();
   const unlink = useLibraryEntry('mixes');
   const publish = useSaveSound();
   const publishPlaylist = useSaveMix();
@@ -466,7 +468,17 @@ export function MixEditor({
           owned ? (
             <EditorFooter
               onCancel={onClose}
-              onDelete={mix ? () => remove.mutate(mix.id, { onSuccess: onClose }) : undefined}
+              onDelete={
+                mix
+                  ? () =>
+                      remove.mutate(mix.id, {
+                        onSuccess: () => {
+                          toast(t('toast.deleted', { name: mix.name }), 'success');
+                          onClose();
+                        },
+                      })
+                  : undefined
+              }
               saving={save.isPending}
               deleting={remove.isPending}
               canSave={name.trim().length > 0}

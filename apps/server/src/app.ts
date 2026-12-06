@@ -25,7 +25,9 @@ import { termsRoutes } from './routes/terms.js';
 import { changelogRoutes } from './routes/changelog.js';
 import { contactRoutes } from './routes/contact.js';
 import { downloadersRoutes } from './routes/downloaders.js';
+import { localRoutes } from './routes/local.js';
 import { loadPlugins, stopPlugins } from './plugins/host.js';
+import { scanAllLocalSources, settleScans } from './local.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -43,10 +45,18 @@ export async function buildApp(): Promise<FastifyInstance> {
   app.setValidatorCompiler(() => () => true);
 
   await ensureSchema();
-  for (const dir of [config.audioDir, config.imageDir, config.tmpDir]) {
+  for (const dir of [config.audioDir, config.imageDir, config.localCoversDir, config.tmpDir]) {
     mkdirSync(dir, { recursive: true });
   }
   promoteConfiguredAdmin();
+  // Local folders: indexed again in the background at each start (only changed files are
+  // read again), so the server answers right away.
+  void scanAllLocalSources().catch((error: unknown) =>
+    app.log.warn({ err: error }, 'Local folders scan failed'),
+  );
+  app.addHook('onClose', async () => {
+    await settleScans();
+  });
   // Downloader plugins, one folder each in the plugins folder: loaded here, each in its own
   // worker, reloadable from the Admin page. A plugin that fails is listed with its reason,
   // never fatal.
@@ -160,6 +170,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   changelogRoutes(app);
   contactRoutes(app);
   downloadersRoutes(app);
+  localRoutes(app);
 
   serveWebApp(app);
 

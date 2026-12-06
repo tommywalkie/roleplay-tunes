@@ -7,6 +7,7 @@ import type { IllustrationDraft } from '../components/Illustration';
 import { IllustrationField, illustrationChanges } from '../components/IllustrationField';
 import { FALLBACK_ICONS } from '../components/kinds';
 import { PickField } from '../components/PickField';
+import { useToast } from '../components/Toasts';
 import { ErrorNote, Field, TextInput } from '../components/ui';
 import { useI18n } from '../i18n';
 import { EditorFooter } from './EditorFooter';
@@ -32,6 +33,7 @@ export function SceneEditor({
   const { t, errorText } = useI18n();
   const save = useSaveScene();
   const remove = useDelete('scenes');
+  const toast = useToast();
 
   const original = scene?.illustration ?? { type: 'none' as const };
   const [name, setName] = useState(scene?.name ?? '');
@@ -70,7 +72,15 @@ export function SceneEditor({
         <EditorFooter
           onCancel={onClose}
           onDelete={
-            scene ? () => remove.mutate(scene.id, { onSuccess: onDeleted ?? onClose }) : undefined
+            scene
+              ? () =>
+                  remove.mutate(scene.id, {
+                    onSuccess: () => {
+                      toast(t('toast.deleted', { name: scene.name }), 'success');
+                      (onDeleted ?? onClose)();
+                    },
+                  })
+              : undefined
           }
           saving={save.isPending}
           deleting={remove.isPending}

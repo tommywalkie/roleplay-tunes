@@ -1,8 +1,9 @@
-import type { Downloader, DownloaderItem } from '@dnd/shared';
+import type { Downloader, DownloaderItem, Illustration } from '@dnd/shared';
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
 import { Check, Download, Play, Square, type LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { usePreviews } from '../audio/previews';
 import {
   coverSrc,
   previewUrl,
@@ -11,6 +12,7 @@ import {
   useDownloadTrack,
 } from '../api/downloaders';
 import { Dialog } from './Dialog';
+import { Thumb } from './Illustration';
 import { FALLBACK_ICONS } from './kinds';
 import { LicenseBadge } from './LicenseBadge';
 import { Marquee } from './Marquee';
@@ -25,6 +27,7 @@ export function Cover({
   src,
   fallback,
   fit = 'cover',
+  large = false,
 }: {
   src?: string;
   fallback: LucideIcon;
@@ -33,10 +36,17 @@ export function Cover({
    * icons beside it (a source's favicon), so a list mixing both reads as one.
    */
   fit?: 'cover' | 'icon';
+  /** The head of an album page, rather than a row's picture. */
+  large?: boolean;
 }) {
   const [broken, setBroken] = useState(false);
   return (
-    <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[8px] bg-deep text-ink-3">
+    <span
+      className={cx(
+        'flex shrink-0 items-center justify-center overflow-hidden bg-deep text-ink-3',
+        large ? 'size-24 rounded-[12px]' : 'size-11 rounded-[8px]',
+      )}
+    >
       {src && !broken ? (
         <img
           src={src}
@@ -51,47 +61,6 @@ export function Cover({
       )}
     </span>
   );
-}
-
-/**
- * One track plays at a time, through the server; nothing is kept in the library. The server
- * paces its requests to the source, so a preview is `loading` until the sound actually starts.
- */
-function usePreview() {
-  const audio = useRef<HTMLAudioElement | null>(null);
-  const [state, setState] = useState<{ key: string; phase: 'loading' | 'playing' } | null>(null);
-
-  useEffect(() => () => audio.current?.pause(), []);
-
-  const toggle = (key: string, url: string) => {
-    // The same key again stops it, whether it is still loading or already playing.
-    if (state?.key === key) {
-      audio.current?.pause();
-      audio.current = null;
-      setState(null);
-      return;
-    }
-    audio.current?.pause();
-    audio.current = null;
-    if (typeof Audio === 'undefined') return;
-
-    const next = new Audio(url);
-    const only = (update: () => void) => () => {
-      if (audio.current === next) update();
-    };
-    next.addEventListener('playing', only(() => setState({ key, phase: 'playing' })));
-    next.addEventListener('ended', only(() => setState(null)));
-    next.addEventListener('error', only(() => setState(null)));
-    audio.current = next;
-    setState({ key, phase: 'loading' });
-    void next.play().catch(only(() => setState(null)));
-  };
-
-  return {
-    playing: state?.phase === 'playing' ? state.key : null,
-    loading: state?.phase === 'loading' ? state.key : null,
-    toggle,
-  };
 }
 
 /** A track's length and file size, when the source tells them before it is played or saved. */
@@ -188,7 +157,9 @@ function DownloadPreviewDialog({
       {!shown.coverUrl && !full.isLoading && (
         <p className="text-[13px] leading-5 text-ink-3">{t('discover.preview.noCover')}</p>
       )}
-      <p className="text-[13px] leading-5 text-ink-3">{t('discover.preview.hint')}</p>
+      <p className="text-[13px] leading-5 text-ink-3">
+        {t(source.kind === 'local' ? 'discover.preview.localHint' : 'discover.preview.hint')}
+      </p>
     </Dialog>
   );
 }
@@ -322,6 +293,7 @@ export function BrowseRow({
   name,
   description,
   icon,
+  illustration,
   fallback,
   to,
 }: {
@@ -329,6 +301,8 @@ export function BrowseRow({
   description?: string;
   /** A picture's address; `fallback` shows without one. */
   icon?: string;
+  /** An icon or image of the app's own (a local folder's), in place of `icon`. */
+  illustration?: Illustration;
   fallback: LucideIcon;
   to: string;
 }) {
@@ -336,7 +310,11 @@ export function BrowseRow({
   const navigate = useNavigate();
   return (
     <li className="flex min-h-16 items-center gap-3 border-t border-line px-4 py-3 first:border-t-0 md:px-6">
-      <Cover src={icon} fallback={fallback} fit="icon" />
+      {illustration && illustration.type !== 'none' ? (
+        <Thumb value={illustration} fallback={fallback} size="size-11" className="shrink-0" />
+      ) : (
+        <Cover src={icon} fallback={fallback} fit="icon" />
+      )}
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-[15px] leading-5 font-medium text-ink">{name}</span>
         {description && (
@@ -391,7 +369,8 @@ export function useTrackRows(source: Downloader, pageLabel: string) {
   const [confirming, setConfirming] = useState<DownloaderItem | null>(null);
   const [savedIds, setSavedIds] = useState<Set<string>>(() => new Set());
   const download = useDownloadTrack();
-  const preview = usePreview();
+  // Previews live above the pages: one goes on while the user browses, and shows in the player.
+  const previews = usePreviews();
 
   const save = (track: DownloaderItem) => {
     const key = `${source.id}:${track.id}`;
@@ -402,7 +381,7 @@ export function useTrackRows(source: Downloader, pageLabel: string) {
       .then(
         (sound) => {
           setSavedIds((ids) => new Set(ids).add(key));
-          toast(t('discover.savedToast', { name: sound.name }));
+          toast(t('discover.savedToast', { name: sound.name }), 'success');
         },
         // A refusal (quota, type, duration, source) happens nowhere on screen: say it.
         (error: unknown) =>
@@ -420,8 +399,9 @@ export function useTrackRows(source: Downloader, pageLabel: string) {
   const row = (item: DownloaderItem, inAlbum = false) => {
     const key = `${source.id}:${item.id}`;
     const subtitle = subtitleOf(item, inAlbum, i18n);
-    const playing = preview.playing === key;
-    const loading = preview.loading === key;
+    const heard = previews.previews.find((p) => p.key === key);
+    const playing = heard?.phase === 'playing';
+    const loading = heard?.phase === 'loading';
     const saved = savedIds.has(key);
     return (
       <li key={item.id} className="flex min-h-16 items-center gap-3">
@@ -449,7 +429,22 @@ export function useTrackRows(source: Downloader, pageLabel: string) {
                 icon={playing ? Square : Play}
                 busy={loading}
                 label={t(playing || loading ? 'discover.stop' : 'discover.listen', { name: item.title })}
-                onClick={() => preview.toggle(key, previewUrl(source.id, item.id))}
+                onClick={() =>
+                  previews.toggle({
+                    key,
+                    url: previewUrl(source.id, item.id),
+                    title: item.title,
+                    coverUrl: coverSrc(source, item.coverUrl),
+                    // A local folder's own picture, else the plugin's icon, else none.
+                    from:
+                      source.illustration && source.illustration.type !== 'none'
+                        ? source.illustration
+                        : source.icon
+                          ? { type: 'image', url: source.icon }
+                          : { type: 'none' },
+                    fromKind: source.kind === 'local' ? 'local' : 'plugin',
+                  })
+                }
                 className="w-10"
               />
             )}

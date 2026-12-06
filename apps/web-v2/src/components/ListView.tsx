@@ -13,6 +13,7 @@ import { useCallback, useId, useState } from 'react';
 import { useCategories } from '../api/hooks';
 import { useI18n } from '../i18n';
 import type { MessageKey } from '../i18n/en';
+import { STORAGE_PREFIX } from '../storageMigration';
 import { CategoryFilter } from './Categories';
 import { Menu } from './Menu';
 import { Button, cx, EmptyState, Icon, IconButton, Segmented } from './ui';
@@ -90,7 +91,7 @@ interface ListView {
   kind: ItemKind;
 }
 
-const storageKey = (page: ListPage) => `ambiance.view.${page}`;
+const storageKey = (page: ListPage) => `${STORAGE_PREFIX}view.${page}`;
 
 /** The saved view, or the default one for anything missing or unreadable. */
 export function readView(page: ListPage): ListView {

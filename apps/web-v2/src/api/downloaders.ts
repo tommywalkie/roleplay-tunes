@@ -1,11 +1,15 @@
 /** Downloaders: the server's plugins, what they list, previews and downloads; and their admin side. */
 import type {
+  AdminLocalSource,
   AdminPlugin,
+  CreateLocalSourceRequest,
   Downloader,
   DownloaderAlbum,
   DownloaderItem,
   DownloaderPage,
+  FolderListing,
   Sound,
+  UpdateLocalSourceRequest,
 } from '@dnd/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
@@ -138,3 +142,79 @@ export function useSetPluginEnv() {
     onSuccess: () => void qc.invalidateQueries({ queryKey: adminKey }),
   });
 }
+
+// Local folders: folders of the server offered as sources.
+
+const localKey = ['admin', 'local-sources'] as const;
+const localBase = (id: string) => `/api/admin/local-sources/${encodeURIComponent(id)}`;
+
+/** The local folders, asked again every few seconds while one of them is being scanned. */
+export const useLocalSources = () =>
+  useQuery({
+    queryKey: localKey,
+    queryFn: () => api<{ sources: AdminLocalSource[] }>('/api/admin/local-sources'),
+    refetchInterval: (query) =>
+      query.state.data?.sources.some((s) => s.scanning) ? 2000 : false,
+  });
+
+/** After any change: the Admin list, and Discover's sources and listings. */
+function useLocalChanged() {
+  const qc = useQueryClient();
+  return () => {
+    void qc.invalidateQueries({ queryKey: localKey });
+    void qc.invalidateQueries({ queryKey: ['downloaders'] });
+  };
+}
+
+/**
+ * Adds a folder (with `path`) or edits one (with `id`). A picked image is a separate upload,
+ * sent once the folder exists.
+ */
+export function useSaveLocalSource() {
+  const changed = useLocalChanged();
+  return useMutation({
+    mutationFn: async (input: {
+      id?: string;
+      body: CreateLocalSourceRequest | UpdateLocalSourceRequest;
+      image?: File | null;
+    }) => {
+      const saved = input.id
+        ? await api<AdminLocalSource>(localBase(input.id), { method: 'PATCH', json: input.body })
+        : await api<AdminLocalSource>('/api/admin/local-sources', { method: 'POST', json: input.body });
+      if (!input.image) return saved;
+      const form = new FormData();
+      form.append('file', input.image);
+      return api<AdminLocalSource>(`${localBase(saved.id)}/image`, { method: 'PUT', form });
+    },
+    // Also on error: the folder may have been saved before its image was refused.
+    onSettled: changed,
+  });
+}
+
+/** Stops offering a folder; its files stay on disk. */
+export function useDeleteLocalSource() {
+  const changed = useLocalChanged();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(localBase(id), { method: 'DELETE' }),
+    onSuccess: changed,
+  });
+}
+
+/** Reads a folder again in the background. */
+export function useRescanLocalSource() {
+  const changed = useLocalChanged();
+  return useMutation({
+    mutationFn: (id: string) => api<AdminLocalSource>(`${localBase(id)}/rescan`, { method: 'POST' }),
+    onSuccess: changed,
+  });
+}
+
+/** One folder of the server, for the folder picker; without a path, the top of it. */
+export const useFolder = (path: string | null) =>
+  useQuery({
+    queryKey: ['admin', 'folders', path],
+    queryFn: () =>
+      api<FolderListing>(
+        path ? `/api/admin/folders?path=${encodeURIComponent(path)}` : '/api/admin/folders',
+      ),
+  });

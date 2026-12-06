@@ -501,7 +501,10 @@ class Engine implements AudioEngine {
     const holding = this.holding;
     if (!holding) return;
     this.clearHolding();
-    for (const layer of holding.layers) layer.beginFadeIn(fadeSec, false);
+    // A layer removed or replaced while the mix waited stays silent: it is already fading out.
+    for (const layer of holding.layers) {
+      if (!layer.isStopped) layer.beginFadeIn(fadeSec, false);
+    }
   }
 
   private clearHolding() {

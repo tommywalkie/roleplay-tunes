@@ -9,7 +9,10 @@ import { ToastProvider } from './components/Toasts';
 import { I18nProvider } from './i18n';
 import './index.css';
 import { watchViewportShortfall } from './layout/viewport';
+import { migrateStorage } from './storageMigration';
 
+// Before anything reads the saved settings: older names are moved to the current ones.
+migrateStorage();
 watchViewportShortfall();
 
 const queryClient = new QueryClient({

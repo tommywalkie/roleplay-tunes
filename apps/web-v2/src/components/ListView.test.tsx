@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 describe('readView', () => {
-  const save = (value: string) => localStorage.setItem('ambiance.view.library', value);
+  const save = (value: string) => localStorage.setItem('roleplay-tunes.view.library', value);
 
   it('falls back to the defaults with nothing saved', () => {
     expect(readView('library')).toEqual({ layout: 'classic', filters: DEFAULT_FILTERS, pageSize: 'auto', kind: 'all' });
@@ -65,7 +65,7 @@ describe('readView', () => {
 
   it('keeps the valid parts of a partly valid view', () => {
     localStorage.setItem(
-      'ambiance.view.discover',
+      'roleplay-tunes.view.discover',
       JSON.stringify({ layout: 'compact', filters: { ownedOnly: 'no', hideCopyrighted: true } }),
     );
     expect(readView('discover')).toEqual({
@@ -220,7 +220,7 @@ describe('ViewControl', () => {
     await user.click(within(kind).getByRole('radio', { name: 'Mixes' }));
     expect(screen.getByTestId('kind')).toHaveTextContent('mixes false true');
     expect(badge()).toHaveTextContent('1');
-    expect(JSON.parse(localStorage.getItem('ambiance.view.library')!).kind).toBe('mixes');
+    expect(JSON.parse(localStorage.getItem('roleplay-tunes.view.library')!).kind).toBe('mixes');
     await user.click(panel.getByRole('button', { name: 'Reset filters' }));
     expect(screen.getByTestId('kind')).toHaveTextContent('all true true');
     expect(badge()).toBeNull();
@@ -364,7 +364,7 @@ describe('ViewControl', () => {
     const perPage = panel.getByRole('radiogroup', { name: 'Items per page' });
     expect(within(perPage).getByRole('radio', { name: 'Auto' })).toHaveAttribute('aria-checked', 'true');
     await first.user.click(within(perPage).getByRole('radio', { name: '20' }));
-    expect(JSON.parse(localStorage.getItem('ambiance.view.library')!)).toEqual({
+    expect(JSON.parse(localStorage.getItem('roleplay-tunes.view.library')!)).toEqual({
       layout: 'compact',
       filters: { ownedOnly: false, hideCopyrighted: true },
       pageSize: '20',

@@ -109,7 +109,7 @@ describe('LibraryPage', () => {
   });
 
   it('shows no pager with All items per page', async () => {
-    localStorage.setItem('ambiance.view.library', JSON.stringify({ pageSize: 'all' }));
+    localStorage.setItem('roleplay-tunes.view.library', JSON.stringify({ pageSize: 'all' }));
     renderLibrary();
     await screen.findByText('Tavern');
     expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull();

@@ -4,6 +4,7 @@ import { useLibraryEntry } from '../api/hooks';
 import { Dialog } from './Dialog';
 import { FALLBACK_ICONS } from './kinds';
 import { Thumb } from './Illustration';
+import { useToast } from './Toasts';
 import { Button, ErrorNote, Icon } from './ui';
 import { useI18n } from '../i18n';
 
@@ -62,7 +63,17 @@ export function RemoveSoundDialog({
   const entry = useLibraryEntry('sounds');
   const blocked = usage.blockingMixes.length > 0;
 
-  const submit = () => entry.mutate({ id: sound.id, add: false }, { onSuccess: onClose });
+  const toast = useToast();
+  const submit = () =>
+    entry.mutate(
+      { id: sound.id, add: false },
+      {
+        onSuccess: () => {
+          toast(t('toast.libraryRemoved', { name: sound.name }), 'success');
+          onClose();
+        },
+      },
+    );
 
   return (
     <Dialog

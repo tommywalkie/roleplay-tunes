@@ -52,6 +52,7 @@ const LOGOS: Record<string, 'colour' | 'tinted'> = {
   'better-sqlite3': 'colour',
   tiptap: 'tinted',
   ioredis: 'colour',
+  'react-toastify': 'colour',
 };
 
 /** A shipped brand logo, in its own colours, or tinted like the text when it has none. */

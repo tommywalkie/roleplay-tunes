@@ -1,5 +1,14 @@
-import type { AdminPlugin, ContactMessage, Limits, Me } from '@dnd/shared';
-import { AudioLines, ChevronRight, Plus, X } from 'lucide-react';
+import type { AdminLocalSource, AdminPlugin, ContactMessage, Limits, Me } from '@dnd/shared';
+import {
+  AudioLines,
+  ChevronRight,
+  FolderOpen,
+  LoaderCircle,
+  Pencil,
+  Plus,
+  RefreshCw,
+  X,
+} from 'lucide-react';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import {
   useAdminMessages,
@@ -12,9 +21,17 @@ import {
   type AdminUser,
   type DiskSplit,
 } from '../api/admin';
-import { useAdminPlugins, useReloadPlugins, useSetPluginEnv } from '../api/downloaders';
+import {
+  useAdminPlugins,
+  useLocalSources,
+  useReloadPlugins,
+  useRescanLocalSource,
+  useSetPluginEnv,
+} from '../api/downloaders';
 import { Cover } from '../components/Discover';
 import { Disclosure } from '../components/Disclosure';
+import { Thumb } from '../components/Illustration';
+import { useToast } from '../components/Toasts';
 import { fromLimitInputs, LimitFields, toLimitInputs } from '../components/LimitFields';
 import { matches, NoMatch, Page, Pagination, QueryGate, usePages } from '../components/Page';
 import {
@@ -29,6 +46,7 @@ import {
   TextInput,
 } from '../components/ui';
 import { ContactMessageDialog } from '../editors/ContactMessageDialog';
+import { LocalSourceDialog } from '../editors/LocalSourceDialog';
 import { UserDialog } from '../editors/UserDialog';
 import { useI18n } from '../i18n';
 import type { MessageKey } from '../i18n/en';
@@ -255,6 +273,7 @@ function PluginsCard() {
   const { t, errorText } = useI18n();
   const plugins = useAdminPlugins();
   const reload = useReloadPlugins();
+  const toast = useToast();
   const list = plugins.data?.plugins ?? [];
   return (
     <Card title={t('admin.plugins')} hint={t('admin.plugins.hint')}>
@@ -275,10 +294,99 @@ function PluginsCard() {
         variant="secondary"
         className="self-start"
         busy={reload.isPending}
-        onClick={() => reload.mutate()}
+        onClick={() =>
+          reload.mutate(undefined, {
+            onSuccess: () => toast(t('admin.plugins.reloadedToast'), 'success'),
+          })
+        }
       >
         {t('admin.plugins.reload')}
       </Button>
+    </Card>
+  );
+}
+
+/** One local folder: how it looks, where it is, what its last scan found, and its actions. */
+function LocalSourceRow({ source, onEdit }: { source: AdminLocalSource; onEdit: () => void }) {
+  const { t, tn } = useI18n();
+  const toast = useToast();
+  const rescan = useRescanLocalSource();
+  const status = source.scanning
+    ? t('admin.local.scanning')
+    : source.scanError
+      ? t('admin.local.scanFailed', { reason: source.scanError })
+      : tn('admin.local.files', source.fileCount);
+  return (
+    <li className="flex items-center gap-3 border-t border-line pt-3 first:border-t-0 first:pt-0">
+      <Thumb value={source.illustration} fallback={FolderOpen} size="size-11" className="shrink-0" />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-[15px] leading-5 font-medium text-ink">{source.name}</span>
+        <span className="truncate font-mono text-[12px] leading-5 text-ink-2" title={source.path}>
+          {source.path}
+        </span>
+        <span
+          className={cx(
+            'flex items-center gap-1.5 text-[13px] leading-5',
+            source.scanError && !source.scanning ? 'text-danger' : 'text-ink-3',
+          )}
+        >
+          {source.scanning && <Icon icon={LoaderCircle} className="size-4 animate-spin" />}
+          {status}
+        </span>
+      </div>
+      <IconButton
+        icon={RefreshCw}
+        label={t('admin.local.rescan', { name: source.name })}
+        disabled={source.scanning}
+        busy={rescan.isPending}
+        onClick={() =>
+          rescan.mutate(source.id, {
+            onSuccess: () => toast(t('admin.local.rescanToast', { name: source.name }), 'success'),
+          })
+        }
+        className="shrink-0"
+      />
+      <IconButton
+        icon={Pencil}
+        label={t('admin.local.editItem', { name: source.name })}
+        onClick={onEdit}
+        className="shrink-0"
+      />
+    </li>
+  );
+}
+
+/**
+ * Folders of the server offered as sources in Discover. Their files are used where they are:
+ * a sound saved from one links to the file, and takes nobody's storage.
+ */
+function LocalSourcesCard({ me }: { me: Me }) {
+  const { t, errorText } = useI18n();
+  const sources = useLocalSources();
+  const list = sources.data?.sources ?? [];
+  // 'new' adds a folder; an id edits that one.
+  const [editing, setEditing] = useState<string | null>(null);
+  const edited = list.find((s) => s.id === editing);
+  return (
+    <Card title={t('admin.local')} hint={t('admin.local.hint')}>
+      {sources.error && <ErrorNote>{errorText(sources.error)}</ErrorNote>}
+      {sources.isLoading ? (
+        <Spinner label={t('admin.local')} />
+      ) : list.length === 0 ? (
+        <p className="text-[13px] leading-5 text-ink-3">{t('admin.local.empty')}</p>
+      ) : (
+        <ul aria-label={t('admin.local')} className="flex flex-col gap-3">
+          {list.map((source) => (
+            <LocalSourceRow key={source.id} source={source} onEdit={() => setEditing(source.id)} />
+          ))}
+        </ul>
+      )}
+      <Button variant="secondary" icon={Plus} className="self-start" onClick={() => setEditing('new')}>
+        {t('admin.local.add')}
+      </Button>
+      {editing && (editing === 'new' || edited) && (
+        <LocalSourceDialog source={edited} me={me} onClose={() => setEditing(null)} />
+      )}
     </Card>
   );
 }
@@ -437,6 +545,8 @@ export function AdminPage({ me }: { me: Me }) {
             </Suspense>
 
             <PluginsCard />
+
+            <LocalSourcesCard me={me} />
 
             <section className="flex flex-col gap-3 rounded-[16px] border border-line bg-card p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
