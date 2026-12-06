@@ -3,6 +3,8 @@ import { Check, CircleAlert, FileAudio, LoaderCircle, Pencil, Upload } from 'luc
 import { useRef, useState } from 'react';
 import { useMixes, useScenes, useSounds, useUploadSound } from '../api/hooks';
 import { Dialog } from '../components/Dialog';
+import { Thumb } from '../components/Illustration';
+import { FALLBACK_ICONS } from '../components/kinds';
 import { Button, cx, Icon, IconButton } from '../components/ui';
 import { useI18n } from '../i18n';
 import { SoundEditor } from './SoundEditor';
@@ -71,11 +73,18 @@ export function UploadDialog({
   const row = (r: Row) => {
     // Its current name: an edit made from here shows on the summary.
     const sound = soundOf(r.soundId);
+    // What the file's tags gave it: shown as soon as the sound exists.
+    const details = sound && [sound.artists, sound.album, sound.year].filter(Boolean).join(' · ');
     return (
       <li key={r.key} className="flex min-h-12 items-center gap-3 px-3 py-2">
-        <Icon icon={FileAudio} className="text-ink-3" />
+        <Thumb
+          value={sound?.illustration ?? { type: 'none' }}
+          fallback={sound ? FALLBACK_ICONS.sound : FileAudio}
+          size="size-10"
+        />
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-[14px] leading-5">{sound?.name ?? r.name}</span>
+          {details && <span className="truncate text-[13px] leading-5 text-ink-2">{details}</span>}
           {r.error && <span className="text-[13px] leading-5 text-danger">{r.error}</span>}
         </div>
         <span

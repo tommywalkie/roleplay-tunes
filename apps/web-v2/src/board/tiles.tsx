@@ -1,6 +1,6 @@
 import type { Mix, Scene, Sound } from '@dnd/shared';
 import { Ellipsis, Pencil, Play } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { defaultPlay, usePlayer } from '../audio/player';
 import { ItemRow, MixSummary, SoundSummary } from '../components/ItemRow';
 import type { Layout } from '../components/ListView';
@@ -32,7 +32,7 @@ function RowMenuButton({
   name: string;
   label: string;
   menu?: MenuItem[];
-  onEdit: () => void;
+  onEdit?: () => void;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const close = useCallback(() => setAnchor(null), []);
@@ -44,11 +44,20 @@ function RowMenuButton({
         variant="secondary"
         aria-haspopup={menu ? 'menu' : undefined}
         aria-expanded={menu ? anchor !== null : undefined}
-        onClick={(e) => (menu ? setAnchor(e.currentTarget) : onEdit())}
+        onClick={(e) => (menu ? setAnchor(e.currentTarget) : onEdit?.())}
       />
       {menu && anchor && <Menu title={name} items={menu} anchor={anchor} onClose={close} />}
     </>
   );
+}
+
+/**
+ * What a tile of somebody else's item offers instead of its editor (in Discover): `actions`
+ * join its corner menu, `rowAction` stands at the end of its row in the list display.
+ */
+interface CatalogProps {
+  actions?: MenuItem[];
+  rowAction?: ReactNode;
 }
 
 /**
@@ -60,11 +69,14 @@ export function SoundTile({
   sound,
   onEdit,
   layout = 'classic',
+  actions = [],
+  rowAction,
 }: {
   sound: Sound;
-  onEdit: () => void;
+  /** Absent for a sound that is not the reader's to edit. */
+  onEdit?: () => void;
   layout?: Layout;
-}) {
+} & CatalogProps) {
   const { t, duration } = useI18n();
   const player = usePlayer();
   const [askPauses, setAskPauses] = useState(false);
@@ -94,7 +106,8 @@ export function SoundTile({
       icon: MODE_ICONS.recurring,
       onSelect: () => setAskPauses(true),
     },
-    { label: t('common.edit'), icon: Pencil, onSelect: onEdit },
+    ...(onEdit ? [{ label: t('common.edit'), icon: Pencil, onSelect: onEdit }] : []),
+    ...actions,
   ];
   const pauses = askPauses && <PausesDialog sound={sound} onClose={() => setAskPauses(false)} />;
 
@@ -116,12 +129,14 @@ export function SoundTile({
           playing={player.isSoundPlaying(sound.id)}
           onPlay={() => player.toggleSound(sound)}
           action={
-            <RowMenuButton
-              name={sound.name}
-              label={t('play.menu', { name: sound.name })}
-              menu={menu}
-              onEdit={onEdit}
-            />
+            rowAction ?? (
+              <RowMenuButton
+                name={sound.name}
+                label={t('play.menu', { name: sound.name })}
+                menu={menu}
+                onEdit={onEdit}
+              />
+            )
           }
         />
       </>
@@ -177,17 +192,25 @@ export function MixTile({
   onEdit,
   layout = 'classic',
   soundsById,
+  actions = [],
+  rowAction,
 }: {
   mix: Mix;
-  onEdit: () => void;
+  /** Absent for a mix that is not the reader's to edit. */
+  onEdit?: () => void;
   layout?: Layout;
   /** The reader's sounds, for the pictures a row shows of the sounds inside. */
   soundsById?: Map<string, Sound>;
-}) {
+} & CatalogProps) {
   const { t, tn } = useI18n();
   const player = usePlayer();
   const MixIcon = KIND_ICONS[mix.kind];
   const SoundIcon = FALLBACK_ICONS.sound;
+  // Its editor alone needs no menu; anything else it offers does.
+  const menu: MenuItem[] | undefined =
+    actions.length > 0
+      ? [...(onEdit ? [{ label: t('common.edit'), icon: Pencil, onSelect: onEdit }] : []), ...actions]
+      : undefined;
   if (layout === 'list') {
     return (
       <ItemRow
@@ -202,11 +225,15 @@ export function MixTile({
         playing={player.isMixPlaying(mix.id)}
         onPlay={() => player.toggleMix(mix)}
         action={
-          <RowMenuButton
-            name={mix.name}
-            label={t('common.editItem', { name: mix.name })}
-            onEdit={onEdit}
-          />
+          rowAction ??
+          ((onEdit || menu) && (
+            <RowMenuButton
+              name={mix.name}
+              label={t('common.editItem', { name: mix.name })}
+              menu={menu}
+              onEdit={onEdit}
+            />
+          ))
         }
       />
     );
@@ -221,6 +248,7 @@ export function MixTile({
       active={player.isMixPlaying(mix.id)}
       onPress={() => player.toggleMix(mix)}
       onEdit={onEdit}
+      menu={menu}
       editLabel={t('common.editItem', { name: mix.name })}
       addedCount={mix.addedCount}
       // A mix says so, and says how many sounds it holds: the number carries its own note,

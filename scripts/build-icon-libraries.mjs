@@ -26,6 +26,15 @@ const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/
 //   'keep'        -> SVGs already use currentColor (tabler, lucide, healthicons) or carry
 //                    their own fills (twemoji); just clean up
 //   'inject-fill' -> no fill attribute at all, so one is added      (material)
+/** The icons each set is shown by in the credits, by slug (missing ones are skipped). */
+const SAMPLES = {
+  tabler: ['music', 'moon', 'flame'],
+  lucide: ['castle', 'flame', 'moon'],
+  healthicons: ['symbols-heart', 'objects-running-water', 'body-heart-organ'],
+  material: ['outlined-castle', 'outlined-local-fire-department', 'outlined-dark-mode'],
+  twemoji: ['1f3f0', '1f525', '1f319'],
+}
+
 const SOURCES = [
   {
     id: 'tabler',
@@ -264,12 +273,21 @@ function buildSource(source) {
   const outFile = path.join(OUT_DIR, `${source.id}.json`)
   fs.writeFileSync(outFile, JSON.stringify({ icons }))
 
+  // Three icons for the credits to show the set by, without fetching all of it: the chosen
+  // ones that exist, topped up with the first of the set.
+  const sampleSlugs = (SAMPLES[source.id] ?? []).filter((slug) => icons[slug])
+  for (const slug of Object.keys(icons)) {
+    if (sampleSlugs.length >= 3) break
+    if (!sampleSlugs.includes(slug)) sampleSlugs.push(slug)
+  }
+  const sample = sampleSlugs.slice(0, 3).map((slug) => icons[slug].m)
+
   const kb = Math.round(fs.statSync(outFile).size / 1024)
   console.log(
     `  ${source.label.padEnd(20)} ${String(count).padStart(5)} icons  ${String(kb).padStart(5)} kB` +
       `  ${source.packageName}@${version}`
   )
-  return { id: source.id, label: source.label, licence: source.licence, version, count }
+  return { id: source.id, label: source.label, licence: source.licence, version, count, sample }
 }
 
 // undefined

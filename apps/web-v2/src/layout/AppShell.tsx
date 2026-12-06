@@ -1,8 +1,7 @@
 import type { Me, Sound } from '@dnd/shared';
 import {
-  AudioLines,
   CircleUserRound,
-  Layers,
+  Compass,
   LibraryBig,
   Map as MapIcon,
   Settings,
@@ -13,7 +12,7 @@ import { useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import {
   useAcceptTerms,
-  useLibrary,
+  useDiscoverCatalog,
   useMixes,
   useScenes,
   useSignOut,
@@ -40,12 +39,14 @@ interface NavItem {
   also?: string[];
 }
 
-/** The tab bar on phones: five places, Settings and Admin are reached from Profile. */
+/**
+ * The tab bar on phones: four places, Settings and Admin are reached from Profile. The user's
+ * own sounds and mixes are the Library; what everyone shares, and the sources, are Discover.
+ */
 const TABS: NavItem[] = [
   { to: '/scenes', label: 'nav.scenes', icon: MapIcon },
-  { to: '/mixes', label: 'nav.mixes', icon: Layers },
-  { to: '/sounds', label: 'nav.sounds', icon: AudioLines },
   { to: '/library', label: 'nav.library', icon: LibraryBig },
+  { to: '/discover', label: 'nav.discover', icon: Compass },
   {
     to: '/profile',
     label: 'nav.profile',
@@ -58,9 +59,9 @@ const RAIL_EXTRA: NavItem[] = [{ to: '/settings', label: 'nav.settings', icon: S
 const ADMIN_NAV: NavItem = { to: '/admin', label: 'nav.admin', icon: ShieldCheck };
 
 /** Sounds the player can play: the user's own and added ones, and the public ones to preview. */
-function playableSounds(own: Sound[], library: Sound[]): Sound[] {
+function playableSounds(own: Sound[], shared: Sound[]): Sound[] {
   const ids = new Set(own.map((s) => s.id));
-  return [...own, ...library.filter((s) => !ids.has(s.id))];
+  return [...own, ...shared.filter((s) => !ids.has(s.id))];
 }
 
 /**
@@ -72,8 +73,8 @@ export function AppShell({ me }: { me: Me }) {
   const { t, locale, errorText } = useI18n();
   const { pathname } = useLocation();
   const own = useSounds().data;
-  const library = useLibrary().data?.sounds;
-  const sounds = useMemo(() => playableSounds(own ?? [], library ?? []), [own, library]);
+  const shared = useDiscoverCatalog().data?.sounds;
+  const sounds = useMemo(() => playableSounds(own ?? [], shared ?? []), [own, shared]);
   const scenes = useScenes().data;
   const mixes = useMixes().data;
   const terms = useTerms(locale);
@@ -88,7 +89,7 @@ export function AppShell({ me }: { me: Me }) {
   const [notesClosed, setNotesClosed] = useState(false);
   const rulesSettled = terms.isSuccess || terms.isError;
   const showNotes = rulesSettled && !pending && !notesClosed && me.changelogUnseen;
-  // A mix holds the user's own and added sounds only: a library sound played as a preview
+  // A mix holds the user's own and added sounds only: a public sound played as a preview
   // has to be added first.
   const ownIds = useMemo(() => new Set((own ?? []).map((s) => s.id)), [own]);
   const [newMixItems, setNewMixItems] = useState<ItemDraft[] | null>(null);

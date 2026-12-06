@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { basename, extname } from 'node:path';
+import { Readable } from 'node:stream';
 import { eq, inArray, or } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { parseFile } from 'music-metadata';
@@ -9,6 +10,7 @@ import {
   DEFAULT_VOLUME,
   loopSettingsError,
   nameSchema,
+  SOUND_META_MAX,
   updateSoundSchema,
   uploadSoundFieldsSchema,
   type Access,
@@ -43,6 +45,7 @@ import {
   receiveUpload,
   removeFile,
   storeAudio,
+  storeImage,
   type TempFile,
 } from '../storage.js';
 import { assertOwned, sceneIdsBySound, setSoundScenes } from './common.js';
@@ -290,6 +293,45 @@ export async function createSoundFromTemp(
   return soundFor(user.id, { ...row, addedCount: 0 }, 'owner');
 }
 
+/**
+ * What the file says about itself in its tags (ID3, Vorbis comments, MP4 atoms…): a title for
+ * the name, the details a sound keeps, and the embedded cover. Nothing when the tags cannot be
+ * read: the upload goes on with the file name, as before.
+ */
+async function readTags(path: string): Promise<{
+  title?: string;
+  meta: Partial<Record<'artists' | 'year' | 'album', string>>;
+  cover?: Buffer;
+}> {
+  try {
+    const { common } = await parseFile(path, { duration: false, skipCovers: false });
+    const text = (value: string | number | undefined) => {
+      const clean = String(value ?? '')
+        .replace(/[\u0000-\u001f\u007f]/g, '')
+        .trim()
+        .slice(0, SOUND_META_MAX)
+        .trim();
+      return clean || undefined;
+    };
+    const artists = text((common.artists ?? (common.artist ? [common.artist] : [])).join(', '));
+    const year = text(common.year);
+    const album = text(common.album);
+    const title = text(common.title)?.slice(0, 100).trim();
+    const picture = common.picture?.find((p) => p.type === 'Cover (front)') ?? common.picture?.[0];
+    return {
+      title: title && nameSchema.safeParse(title).success ? title : undefined,
+      meta: {
+        ...(artists ? { artists } : {}),
+        ...(year ? { year } : {}),
+        ...(album ? { album } : {}),
+      },
+      cover: picture?.data ? Buffer.from(picture.data) : undefined,
+    };
+  } catch {
+    return { meta: {} };
+  }
+}
+
 /** Duration in seconds measured from the file itself, or null if it is not readable audio. */
 async function measureDuration(path: string): Promise<number | null> {
   try {
@@ -386,14 +428,15 @@ export function soundsRoutes(app: FastifyInstance) {
       schema: {
         tags: ['sounds'],
         summary: 'Upload sound',
-        description: 'Uploads an audio file as a new sound. Multipart form with the audio in the "file" field.',
+        description:
+          'Uploads an audio file as a new sound. Multipart form with the audio in the "file" field. The file tags fill the name (unless given), artists, album and year, and an embedded cover becomes the sound image.',
         consumes: ['multipart/form-data'],
         body: {
           type: 'object',
           required: ['file'],
           properties: {
             file: { type: 'string', format: 'binary', description: 'Audio file (MP3, M4A, AAC, OGG, WAV, FLAC, WebM)' },
-            name: { type: 'string', description: 'Optional display name (defaults to filename)' },
+            name: { type: 'string', description: 'Optional display name (defaults to the tag title, else the filename)' },
             defaultMode: { type: 'string', enum: ['loop', 'oneshot', 'recurring'], description: 'Optional play mode override' },
             sceneIds: { type: 'string', description: 'Optional JSON array of scene IDs, e.g. ["id1","id2"]' },
           },
@@ -414,6 +457,7 @@ export function soundsRoutes(app: FastifyInstance) {
       if (!part) throw invalid('Expected multipart/form-data with a "file" part');
 
       const temp = await receiveUpload(part.file, limits.audioFileBytes);
+      let image: Awaited<ReturnType<typeof storeImage>> | undefined;
       try {
         const rawSceneIds = fieldText(part.fields.sceneIds);
         let sceneIdsInput: unknown;
@@ -429,13 +473,37 @@ export function soundsRoutes(app: FastifyInstance) {
         });
         if (fields.sceneIds) assertOwned(scenes, user.id, fields.sceneIds, 'sceneIds');
 
+        // The file's own tags fill the name and details, and its cover becomes the sound's
+        // image, stored exactly like an image upload. The cover is a bonus: a sound is saved
+        // without one when it is not a readable image.
+        const tags = await readTags(temp.path);
+        if (tags.cover) {
+          try {
+            image = await storeImage(
+              Readable.from([tags.cover]),
+              user.limitImageFileBytes ?? 5 * 1024 * 1024,
+              user.id,
+            );
+          } catch (error) {
+            request.log.warn({ err: error }, 'Embedded cover not saved');
+          }
+        }
+
         const sound = await createSoundFromTemp(
           user,
           temp,
-          fields.name ?? nameFromFilename(part.filename),
-          { mode: fields.defaultMode, sceneIds: fields.sceneIds },
+          fields.name ?? tags.title ?? nameFromFilename(part.filename),
+          {
+            mode: fields.defaultMode,
+            sceneIds: fields.sceneIds,
+            meta: tags.meta,
+            ...(image ? { image: { key: image.key, bytes: image.bytes } } : {}),
+          },
         );
         return reply.code(201).send(sound);
+      } catch (error) {
+        await image?.cleanup();
+        throw error;
       } finally {
         // Already moved on success; this only cleans up after a rejection.
         await removeFile(temp.path);

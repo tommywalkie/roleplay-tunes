@@ -126,9 +126,12 @@ export class Layer {
     this.applyFadeIn();
   }
 
-  /** Releases a 'hold' fade-in (crossfade start). Applies when the buffer arrives if not ready yet. */
-  beginFadeIn(sec: number) {
-    this.fadeIn = { sec, equalPower: true };
+  /**
+   * Releases a 'hold' fade-in. A crossfade starts equal-power; a fresh mix that waited for
+   * all its sounds fades in plainly. Applies when the buffer arrives if it is not ready yet.
+   */
+  beginFadeIn(sec: number, equalPower = true) {
+    this.fadeIn = { sec, equalPower };
     if (this.started) this.applyFadeIn();
   }
 

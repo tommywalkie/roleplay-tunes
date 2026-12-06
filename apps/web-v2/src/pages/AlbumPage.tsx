@@ -1,0 +1,76 @@
+import type { Downloader } from '@dnd/shared';
+import { useLocation, useParams } from 'react-router';
+import { coverSrc, useDownloaderAlbum } from '../api/downloaders';
+import {
+  albumOriginOf,
+  Cover,
+  Listing,
+  ListingPager,
+  sourcePath,
+  useListing,
+  useSource,
+  useTrackRows,
+} from '../components/Discover';
+import { FALLBACK_ICONS } from '../components/kinds';
+import { Page, QueryGate } from '../components/Page';
+import { EmptyState } from '../components/ui';
+import { useI18n } from '../i18n';
+
+/** One album of a source: its tracks, page after page, each to preview or save. */
+export function AlbumPage() {
+  const { t } = useI18n();
+  const { id, albumId } = useParams();
+  const found = useSource(id);
+  if (!found.source || !albumId) {
+    return (
+      <Page title={t('discover.album')} parent={{ label: t('discover.title'), to: '/discover' }}>
+        <QueryGate
+          loading={found.isLoading}
+          error={found.error}
+          onRetry={() => void found.refetch()}
+        >
+          <EmptyState icon={FALLBACK_ICONS.sound} title={t('discover.sourceMissing')} />
+        </QueryGate>
+      </Page>
+    );
+  }
+  return (
+    <AlbumTracks key={`${found.source.id}:${albumId}`} source={found.source} albumId={albumId} />
+  );
+}
+
+function AlbumTracks({ source, albumId }: { source: Downloader; albumId: string }) {
+  const { t } = useI18n();
+  const album = useDownloaderAlbum(source.id, albumId);
+  // Back to the list it was opened from (latest, albums, a search), else to its source.
+  const origin = albumOriginOf(useLocation().state) ?? {
+    label: source.name,
+    to: sourcePath(source.id),
+  };
+  const opened = album.data?.pages[0]?.album;
+  const rows = useTrackRows(source, opened?.title ?? t('discover.album'));
+  const tracks = album.data?.pages.flatMap((page) => page.tracks.items) ?? [];
+  const listing = useListing(tracks, `album:${albumId}`, album);
+
+  return (
+    <Page
+      bar={<ListingPager listing={listing} />}
+      title={opened?.title ?? t('discover.album')}
+      longTitle
+      parent={origin}
+    >
+      <div className="flex max-w-[1040px] flex-col gap-5 pb-16 lg:pb-0">
+        {opened && (opened.coverUrl || opened.artists || opened.year) && (
+          <div className="flex items-center gap-3">
+            <Cover src={coverSrc(source, opened.coverUrl)} fallback={FALLBACK_ICONS.mix} />
+            <span className="min-w-0 truncate text-[13px] leading-5 text-ink-2">
+              {[opened.artists, opened.year].filter(Boolean).join(' · ')}
+            </span>
+          </div>
+        )}
+        <Listing listing={listing} renderItem={(track) => rows.row(track, true)} />
+      </div>
+      {rows.dialog}
+    </Page>
+  );
+}

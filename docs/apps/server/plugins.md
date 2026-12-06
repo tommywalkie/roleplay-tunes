@@ -5,6 +5,21 @@ install their own; the server ships none. The plugin system is a **proxy and not
 knows no provider, has no per-site behavior, and only runs the functions a plugin exports, doing
 what the plugin asks through `ctx` within the plugin's rate limits.
 
+## The contract: `@dnd/plugin-sdk`
+
+`packages/plugin-sdk` is **the contract between the app and its plugins**, versioned on its own:
+the manifest schema, the plugin system version (`pluginApi`), the known features, request types
+and functions, and the types of `ctx`, the arguments, entries, pages and sources. The server reads
+manifests and tidies entries with it, and the app's entry type derives from it. How plugins are run
+(workers, rate limits, cache, browser) stays the server's own.
+
+- Its major version follows `pluginApi`; a minor version adds something plugins may use; a patch
+  changes nothing for them. Every change goes in its `CHANGELOG.md`.
+- `manifest.schema.json` is the manifest as a JSON Schema, generated from the schema
+  (`pnpm --filter @dnd/plugin-sdk schema`; a test fails when it is out of date). A manifest that
+  names it in `"$schema"` is checked and completed by editors.
+- `definePlugin({ … })` types an entry module's default export, with no effect at run time.
+
 ## A plugin folder
 
 One folder per plugin in the plugins folder (see [`../../ops/deployment.md`](../../ops/deployment.md)),

@@ -11,7 +11,7 @@ behavior the app promises.
 
 ## Displays
 
-The Sounds and Mixes pages each offer four displays (see
+The Library and Discover's public library each offer four displays (see
 [`pages-and-lists.md`](pages-and-lists.md)):
 
 - **Classic**: the tile as described above.
@@ -20,9 +20,12 @@ The Sounds and Mixes pages each offer four displays (see
   on one line, cut if long — packed closer, so a phone fits three to a row where classic fits
   two. No three-dot button: a tap
   plays, and the menu and editor are reached from another display.
-- **List**: one row per item, like the Library's — picture, name, what it is, license, owner,
-  how many users added it, description — with a play button and the item's own three-dot
-  button (a sound's menu, a mix's editor) where the Library has its add button.
+- **List**: one row per item — picture, name, what it is, license, owner, how many users added
+  it, description — with a play button and, at the end, the item's own three-dot button (a
+  sound's menu, a mix's editor) in the Library, its add or remove button in the public library.
+
+In the public library, other people's items have no editor: the three-dot menu of a tile adds
+the item to the user's library or takes it back out (a sound's menu keeps its ways to play).
 
 ## Sound tile menu
 
@@ -32,6 +35,7 @@ sound already plays — it starts over in that way, never doubled.
 
 ## Scene boards
 
-The Scene page is one board of its mixes and sounds, playable, with search and sort. The Scenes,
-Mixes and Sounds pages are the same tile grid with search, sort, and empty and no-match states
+The Scene page is one board of its mixes and sounds, playable, with search and sort. Scenes, the
+Library and the public library are the same tile grid with search, sort, and empty and no-match
+states; the Library and the public library mix sounds and mixes in one grid, ordered together
 (see [`pages-and-lists.md`](pages-and-lists.md)).

@@ -48,16 +48,18 @@ export function inCategories(item: { categoryIds: string[] }, chosen: string[]):
 }
 
 /**
- * The user's categories as a row of toggles over a list: tapping one keeps the items that
- * carry it; several chosen keep the items carrying any of them. Hidden while the user has
- * no category. Scrolls sideways when the row is longer than the screen.
+ * The user's categories as toggles over a list: tapping one keeps the items that carry it;
+ * several chosen keep the items carrying any of them. Hidden while the user has no category.
+ * `row` scrolls sideways when longer than the screen; `wrap` flows onto more lines (in a menu).
  */
 export function CategoryFilter({
   value,
   onChange,
+  layout = 'row',
 }: {
   value: string[];
   onChange: (ids: string[]) => void;
+  layout?: 'row' | 'wrap';
 }) {
   const { t } = useI18n();
   const all = useCategories().data ?? [];
@@ -69,9 +71,14 @@ export function CategoryFilter({
     <div
       role="group"
       aria-label={t('categories.filter')}
-      // A sideways scroller clips vertically too: py leaves room for the chosen ring and the
-      // focus outline (4px each outside the chip), -my keeps the row where it was.
-      className="scroll-quiet -mx-4 -my-1.5 flex gap-2 overflow-x-auto px-4 py-1.5 md:-mx-8 md:px-8"
+      className={
+        layout === 'wrap'
+          ? // p leaves room for the chosen ring (4px outside the chip).
+            'flex flex-wrap gap-2 p-1'
+          : // A sideways scroller clips vertically too: py leaves room for the chosen ring and
+            // the focus outline (4px each outside the chip), -my keeps the row where it was.
+            'scroll-quiet -mx-4 -my-1.5 flex gap-2 overflow-x-auto px-4 py-1.5 md:-mx-8 md:px-8'
+      }
     >
       <button
         type="button"

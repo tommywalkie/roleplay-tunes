@@ -16,9 +16,14 @@ const drip = makeSound({
   intervalMaxSec: 30,
 });
 
-// jsdom has no matchMedia; the menu reads it once to choose between drop-down and panel.
+// jsdom has no matchMedia; the menu keeps one to choose between drop-down and panel.
 beforeEach(() => {
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query }));
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: true,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
 });
 afterEach(() => vi.unstubAllGlobals());
 

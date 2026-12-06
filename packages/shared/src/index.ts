@@ -2,6 +2,7 @@
  * API contract shared by the server and the web app. Vocabulary follows.
  * Dates travel as ISO 8601 strings.
  */
+import type { Entry } from '@dnd/plugin-sdk';
 import { z } from 'zod';
 
 // Play modes
@@ -527,14 +528,14 @@ export type UpdateMixRequest = z.infer<typeof updateMixSchema>;
 export const mixVolumesSchema = z.object({ volumes: z.record(idSchema, volumeSchema) }).strict();
 export type MixVolumesRequest = z.infer<typeof mixVolumesSchema>;
 
-// Library
+// Discover
 
-/** Every public sound and mix, from any account, with the caller's access to each. */
-export const librarySchema = z.object({
+/** The public catalog: every public sound and mix, from any account, with the caller's access to each. */
+export const discoverCatalogSchema = z.object({
   sounds: z.array(soundSchema),
   mixes: z.array(mixSchema),
 });
-export type Library = z.infer<typeof librarySchema>;
+export type DiscoverCatalog = z.infer<typeof discoverCatalogSchema>;
 
 // Scenes
 
@@ -828,29 +829,9 @@ export interface Downloader {
  * field but `id`, `kind` and `title` is optional: some sources give little more than a name.
  * `id` is the plugin's own; the server hands it back as it is.
  */
-export interface DownloaderItem {
-  id: string;
+export interface DownloaderItem extends Entry {
+  /** Always set once the server tidied the plugin's answer. */
   kind: 'album' | 'track';
-  title: string;
-  albumId?: string;
-  album?: string;
-  artists?: string;
-  year?: string;
-  description?: string;
-  license?: string;
-  /** The page of the work at the source. */
-  url?: string;
-  movie?: string;
-  game?: string;
-  tv?: string;
-  /** A track's length, known before it is played. */
-  durationSec?: number;
-  /** The size of the file a download would save, in bytes, known before it is fetched. */
-  sizeBytes?: number;
-  /** For an album: how many tracks it holds. */
-  trackCount?: number;
-  /** The provider's cover address; a track without one takes its album's. */
-  coverUrl?: string;
 }
 
 /** A page of entries; `nextCursor` asks for the next one. */

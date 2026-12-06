@@ -1,8 +1,8 @@
 # Web app — library and sharing
 
-Sounds and mixes are private or public. Public ones are listed on the Library page (preview,
-add). A public mix holds public sounds and playlists only. This doc is a spec: the rules below
-are the behavior the app promises.
+Sounds and mixes are private or public. Public ones are listed in Discover's **public library**
+(preview, add); what the user owns or added is their **Library**. A public mix holds public
+sounds and playlists only. This doc is a spec: the rules below are the behavior the app promises.
 
 ## Added items keep their owner
 
@@ -10,8 +10,8 @@ Only the owner edits an added item. Everyone else sets their own volume and scen
 own tags, and can remove it from their library — the rest of its editor is greyed out.
 
 Adding or removing an item shows at once everywhere, with no reload: its count moves right
-away, and the Sounds, Mixes and Scenes pages and the Library refresh — an added mix brings its
-sounds and playlists along, a removed one takes them back out.
+away, and the Library, Scenes and Discover refresh — an added mix brings its sounds and
+playlists along, a removed one takes them back out.
 
 ## Publishing
 
@@ -40,10 +40,20 @@ on a tile. Unpublishing takes the item out of every library.
 
 ## Discover
 
-The Library page's third tab browses the **downloader plugins** the host installed on the server:
-pick a source, see what it added last or its albums, search it, open an album, preview a track,
-and save it. The tab only offers what the plugin exports, so a sounds-only source simply has no
-album view, and a source with no previews shows no play button. Long listings show more on demand.
+Discover lists its sources (see [`pages-and-lists.md`](pages-and-lists.md)): the public library,
+then the **downloader plugins** the host installed on the server, shown in production builds.
+
+- **The public library** has the features of the Library: tiles in any display, search, sort,
+  the kind, category and copyright filters, items per page. Other people's items have no editor:
+  a tile's menu offers to add it to the user's library or take it back out, and in the list
+  display the row ends with that same button (greyed for the user's own items).
+- **A plugin source** has its own page listing what it offers, one row each with a Browse
+  button: **Latest** (what it added last), **Albums**, **Search**. Each opens its own page that
+  holds only that list; nothing is fetched before. An album opens its own page, whose back link
+  returns to the list it was opened from. Each track can be previewed and saved.
+
+A source only offers what its plugin exports, so a sounds-only source simply has no album view,
+and a source with no previews shows no play button. Long listings show more on demand.
 A track's length and file size show under its title when the source gives them, so the user can
 tell before playing or saving it whether it fits their limits.
 
@@ -66,9 +76,9 @@ an image is uploaded separately. The icon picker covers the bundled icon sets; "
 reuses an image already shown on an item the user can use. The icon and image pickers keep one
 height and scroll their own grid.
 
-## Library listing
+## Public library listing
 
-- Lists newest first.
+- Lists newest first, sounds and mixes together.
 - Rows are readable on phones: under the name, what the item is; at the foot, who shared it and
   its license. The description and license sit under the row, full width.
-- Empty sound and mix lists point to the Library.
+- An empty Library, and a scene with nothing in it, point to the public library.

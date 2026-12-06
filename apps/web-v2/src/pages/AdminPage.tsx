@@ -1,5 +1,5 @@
 import type { AdminPlugin, ContactMessage, Limits, Me } from '@dnd/shared';
-import { ChevronRight, Plus, X } from 'lucide-react';
+import { AudioLines, ChevronRight, Plus, X } from 'lucide-react';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import {
   useAdminMessages,
@@ -13,6 +13,7 @@ import {
   type DiskSplit,
 } from '../api/admin';
 import { useAdminPlugins, useReloadPlugins, useSetPluginEnv } from '../api/downloaders';
+import { Cover } from '../components/Discover';
 import { Disclosure } from '../components/Disclosure';
 import { fromLimitInputs, LimitFields, toLimitInputs } from '../components/LimitFields';
 import { matches, NoMatch, Page, Pagination, QueryGate, usePages } from '../components/Page';
@@ -219,22 +220,28 @@ function PluginEnvEditor({ plugin }: { plugin: AdminPlugin }) {
   );
 }
 
-/** One plugin folder: who made it, whether it loaded (or why not), and its variables. */
+/**
+ * One plugin folder, drawn like a Discover source row: its icon, name, version and maker.
+ * A plugin that loaded says nothing more; one that did not says why. Then its variables.
+ */
 function PluginRow({ plugin }: { plugin: AdminPlugin }) {
   const { t } = useI18n();
   const facts = [plugin.version, plugin.developer].filter(Boolean).join(' · ');
   return (
     <li className="flex flex-col gap-3 border-t border-line pt-3 first:border-t-0 first:pt-0">
-      <div className="flex min-w-0 flex-col">
-        <span className="truncate text-[15px] leading-5 font-medium">{plugin.name ?? plugin.folder}</span>
-        {facts && <span className="truncate text-[13px] leading-5 text-ink-2">{facts}</span>}
-        {plugin.status === 'loaded' ? (
-          <span className="text-[12px] leading-4 text-ok">{t('admin.plugins.loaded')}</span>
-        ) : (
-          <span className="text-[12px] leading-4 break-words text-danger">
-            {t('admin.plugins.failed', { reason: plugin.error ?? '' })}
+      <div className="flex min-w-0 items-center gap-3">
+        <Cover src={plugin.icon ?? undefined} fallback={AudioLines} fit="icon" />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-[15px] leading-5 font-medium text-ink">
+            {plugin.name ?? plugin.folder}
           </span>
-        )}
+          {facts && <span className="truncate text-[13px] leading-5 text-ink-2">{facts}</span>}
+          {plugin.status === 'failed' && (
+            <span className="text-[13px] leading-5 break-words text-danger">
+              {t('admin.plugins.failed', { reason: plugin.error ?? '' })}
+            </span>
+          )}
+        </div>
       </div>
       <Disclosure title={t('admin.plugins.env')}>
         <PluginEnvEditor key={JSON.stringify(plugin.env)} plugin={plugin} />

@@ -6,6 +6,7 @@
  * (latest, search, listAlbums, getAlbum, getTrack, preview, download, cover), tidies what they
  * answer, and turns a download into an upload of the caller's.
  */
+import { ENTRY_TEXT_FIELDS } from '@dnd/plugin-sdk';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -45,19 +46,7 @@ const text = (value: unknown, max = 2000): string | undefined => {
 const number = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 
-const ITEM_TEXT_KEYS = [
-  'albumId',
-  'album',
-  'artists',
-  'year',
-  'description',
-  'license',
-  'url',
-  'movie',
-  'game',
-  'tv',
-  'coverUrl',
-] as const;
+const ITEM_TEXT_KEYS = ENTRY_TEXT_FIELDS;
 
 /** One entry, or null when it has no id or title. `kind` defaults to a track. */
 export function toItem(value: unknown, fallbackCover?: string): DownloaderItem | null {

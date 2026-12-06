@@ -1,69 +1,16 @@
 /**
- * A plugin folder's `manifest.json`: who the plugin is, what it offers, what it needs, how the
- * server runs it, and its rate limits. Reading one never throws: a folder that is not a usable
- * plugin comes back with the reason.
+ * Reads a plugin folder's `manifest.json` (its shape is `@dnd/plugin-sdk`'s) and checks what this
+ * server can run. Reading one never throws: a folder that is not a usable plugin comes back with
+ * the reason.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, isAbsolute } from 'node:path';
-import { z } from 'zod';
+import { manifestSchema, PLUGIN_API_VERSION, type Manifest } from '@dnd/plugin-sdk';
 
-/** The plugin system version this server runs. */
-export const PLUGIN_API_VERSION = 1;
+export { manifestSchema, PLUGIN_API_VERSION, type Manifest };
 
-/** Entry kinds the manifest may declare, and the ones this server runs. */
-const ENTRY_KINDS = ['mjs', 'wasm', 'cli'] as const;
+/** The entry kinds this server runs. */
 const RUNNABLE_KINDS = new Set<string>(['mjs']);
-
-const rateLimitSchema = z.object({
-  max: z.number().int().min(1),
-  windowSeconds: z.number().positive(),
-});
-
-export const manifestSchema = z.object({
-  id: z
-    .string()
-    .regex(/^[a-z0-9][a-z0-9_-]{0,63}$/i, 'Letters, digits, "-" and "_" only')
-    .optional(),
-  name: z.string().trim().min(1).max(100),
-  version: z.string().trim().min(1).max(50),
-  pluginApi: z.number().int(),
-  developer: z.string().trim().min(1).max(200),
-  source: z.string().trim().max(500).optional(),
-  /** A small image for the source, shown beside its name (a URL). */
-  icon: z.string().trim().max(500).optional(),
-  /** Where the plugin's code lives, for people who want to look or contribute. */
-  repository: z
-    .object({
-      type: z.string().trim().min(1).max(50),
-      url: z.string().trim().min(1).max(500),
-    })
-    .optional(),
-  /** A short, generalist line about the source, per language: `{ "en": "…", "fr": "…" }`. */
-  description: z.record(z.string(), z.string()).optional(),
-  /**
-   * A longer, practical guide for someone choosing a source, per language (Markdown): what they
-   * will find, the quality to expect, how random it is, and any warning (loud sounds, …).
-   */
-  guide: z.record(z.string(), z.string()).optional(),
-  /** How long a response of each request type (fetch, browse, …) may be cached, in seconds. */
-  cachePolicy: z.record(z.string(), z.number().int().min(0)).optional(),
-  /** What the plugin offers: latest, search, albums, albumCover, trackCover, preview, metadata, download... */
-  features: z.array(z.string()).default([]),
-  /** The sound details its tracks may fill: license, artists, year, album... */
-  metadataFields: z.array(z.string()).default([]),
-  /** What the server must provide: fetch, browse. */
-  needs: z.array(z.string()).default([]),
-  entry: z
-    .object({
-      kind: z.enum(ENTRY_KINDS),
-      path: z.string().min(1).optional(),
-    })
-    .passthrough(),
-  /** Per request type (fetch, browse, download, preview, cover): at most `max` per `windowSeconds`. */
-  rateLimits: z.record(z.string(), rateLimitSchema).default({}),
-});
-
-export type Manifest = z.infer<typeof manifestSchema>;
 
 export type ManifestResult =
   | { ok: true; id: string; manifest: Manifest; entryPath: string }

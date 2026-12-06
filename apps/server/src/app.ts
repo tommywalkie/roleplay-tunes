@@ -15,6 +15,7 @@ import { registerErrorHandling } from './errors.js';
 import { accountRoutes } from './routes/account.js';
 import { adminRoutes } from './routes/admin.js';
 import { imagesRoutes } from './routes/images.js';
+import { discoverRoutes } from './routes/discover.js';
 import { libraryRoutes } from './routes/library.js';
 import { mixesRoutes } from './routes/mixes.js';
 import { scenesRoutes } from './routes/scenes.js';
@@ -149,6 +150,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   accountRoutes(app);
   adminRoutes(app);
   imagesRoutes(app);
+  discoverRoutes(app);
   libraryRoutes(app);
   soundsRoutes(app);
   mixesRoutes(app);

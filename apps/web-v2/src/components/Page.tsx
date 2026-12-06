@@ -1,20 +1,82 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, LibraryBig, SearchX } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  SearchX,
+  type LucideIcon,
+} from 'lucide-react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type ReactNode,
+} from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useI18n } from '../i18n';
+import { Popover } from './Popover';
 import { SortControl, type Sort } from './Sort';
-import { Button, cx, EmptyState, ErrorNote, Icon, IconButton, SearchField, Spinner } from './ui';
+import {
+  Button,
+  cx,
+  EmptyState,
+  ErrorNote,
+  Icon,
+  IconButton,
+  SearchField,
+  Spinner,
+  useMedia,
+} from './ui';
+
+/**
+ * A page's own action in its title row: the icon and its words where there is room (tablets
+ * and up), the icon alone on phones, its words then shown as the app's note on hover and
+ * keyboard focus. The words stay its accessible name either way.
+ */
+export function PageAction({
+  icon,
+  label,
+  variant = 'secondary',
+  ...rest
+}: {
+  icon: LucideIcon;
+  label: string;
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+} & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'title'>) {
+  const wide = useMedia(WIDE_ACTIONS);
+  if (wide) {
+    return (
+      <Button variant={variant} icon={icon} {...rest}>
+        {label}
+      </Button>
+    );
+  }
+  return (
+    <Popover wrap label={label} note={label}>
+      <IconButton icon={icon} variant={variant} label={label} title={undefined} {...rest} />
+    </Popover>
+  );
+}
+
+/** From this width, page actions show their words. */
+const WIDE_ACTIONS = '(min-width: 768px)';
 
 /**
  * Frame shared by every page: a title row whose action never moves, an optional search
  * field under it that stays at the top while the list scrolls, then the content.
+ *
+ * A page under another (a scene, a source, an album) names its `parent`: a back arrow to it,
+ * and its name as a quiet line above the title. One page holds one list: a page never mixes
+ * navigation between places with the list of one of them.
  */
 export function Page({
   title,
   meta,
   description,
   action,
-  backTo,
+  parent,
   search,
   filters,
   bar,
@@ -29,7 +91,8 @@ export function Page({
   /** One line under the title on what the page holds. */
   description?: string;
   action?: ReactNode;
-  backTo?: string;
+  /** The page this one sits under: back arrow, and its name above the title. */
+  parent?: { label: string; to: string };
   search?: { value: string; onChange: (value: string) => void };
   /** Shown under the search field, and stays on screen with it. */
   filters?: ReactNode;
@@ -53,23 +116,37 @@ export function Page({
       <div className="mx-auto flex w-full max-w-[1280px] animate-enter flex-col gap-6 px-4 pb-10 pt-6 md:px-8 md:pt-8">
         <header className="flex flex-col gap-4">
           <div className="flex min-h-11 items-center gap-3">
-            {backTo && (
+            {parent && (
               <Link
-                to={backTo}
-                aria-label={t('common.back')}
+                to={parent.to}
+                aria-label={t('common.backTo', { name: parent.label })}
                 className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-[10px] text-ink-2 transition-colors duration-150 hover:bg-raised hover:text-ink"
               >
                 <Icon icon={ArrowLeft} />
               </Link>
             )}
-            <h1
-              className={cx(
-                'min-w-0 font-medium',
-                longTitle ? 'line-clamp-2 text-[20px] leading-[22px]' : 'truncate text-[28px] leading-8',
+            <div className="flex min-w-0 flex-col">
+              {parent && (
+                <Link
+                  to={parent.to}
+                  className="w-fit max-w-full truncate text-[12px] leading-4 text-ink-3 transition-colors duration-150 hover:text-ink"
+                >
+                  {parent.label}
+                </Link>
               )}
-            >
-              {title}
-            </h1>
+              <h1
+                className={cx(
+                  'min-w-0 font-medium',
+                  longTitle
+                    ? 'line-clamp-2 text-[20px] leading-[22px]'
+                    : parent
+                      ? 'truncate text-[22px] leading-7'
+                      : 'truncate text-[28px] leading-8',
+                )}
+              >
+                {title}
+              </h1>
+            </div>
             {meta && (
               <span className="shrink-0 pt-1.5 font-mono text-[12px] leading-4 text-ink-3 tabular-nums">
                 {meta}
@@ -419,16 +496,19 @@ export function Pagination({
   );
 }
 
-/** For an empty list of sounds or mixes: other people's public ones wait in the Library. */
-export function LibraryButton() {
+/** For an empty list of sounds or mixes: other people's public ones wait in Discover. */
+export function DiscoverButton() {
   const { t } = useI18n();
   const navigate = useNavigate();
   return (
-    <Button icon={LibraryBig} onClick={() => void navigate('/library')}>
-      {t('library.browse')}
+    <Button icon={Compass} onClick={() => void navigate(PUBLIC_SOURCE_PATH)}>
+      {t('discover.browsePublic')}
     </Button>
   );
 }
+
+/** Where Discover's public catalog lives: one source among the others. */
+export const PUBLIC_SOURCE_PATH = '/discover/public';
 
 export function NoMatch({ query }: { query: string }) {
   const { t } = useI18n();

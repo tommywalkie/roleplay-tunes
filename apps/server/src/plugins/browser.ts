@@ -4,6 +4,7 @@
  * Closed again once nothing has used it for a while. Knows nothing about any site.
  */
 import { existsSync } from 'node:fs';
+import type { BrowseOptions } from '@dnd/plugin-sdk';
 import { config } from '../config.js';
 
 /** How long the browser stays up with nothing to do. */
@@ -13,12 +14,7 @@ const IDLE_MS = 60_000;
 const BROWSER_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-export interface BrowseOptions {
-  headers?: Record<string, string>;
-  timeoutMs?: number;
-  /** For `browseText`: what the page must reach before its HTML is read. */
-  waitFor?: 'domcontentloaded' | 'load' | 'networkidle';
-}
+export type { BrowseOptions };
 
 export interface BrowseAnswer {
   url: string;

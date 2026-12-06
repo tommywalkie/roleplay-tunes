@@ -8,9 +8,9 @@ export default defineConfig({
   outDir: 'dist',
   clean: true,
   sourcemap: true,
-  // The shared package is TypeScript source: compile it into the bundle. Every other
+  // The workspace packages are TypeScript source: compile them into the bundle. Every other
   // dependency stays external and is installed normally.
-  noExternal: ['@dnd/shared'],
+  noExternal: ['@dnd/shared', '@dnd/plugin-sdk'],
   // The migrations SQL lives in `apps/server/drizzle/`, read at start; it is not bundled.
   external: ['drizzle-kit'],
 });

@@ -2,9 +2,12 @@ import type { Downloader, DownloaderItem, DownloaderPage } from '@dnd/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n';
-import { Discover } from './Discover';
+import { AlbumPage } from '../pages/AlbumPage';
+import { DiscoverPage } from '../pages/DiscoverPage';
+import { SourceFeaturePage, SourcePage } from '../pages/SourcePage';
 import { ToastProvider } from './Toasts';
 
 const json = (status: number, body: unknown) =>
@@ -50,6 +53,15 @@ function stubAudio() {
   return played;
 }
 
+// jsdom has no matchMedia; the menus keep one to choose between drop-down and panel.
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: true,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+});
 afterEach(() => vi.unstubAllGlobals());
 
 const downloader = (over: Partial<Downloader> = {}): Downloader => ({
@@ -78,7 +90,8 @@ const track = (over: Partial<DownloaderItem> = {}): DownloaderItem => ({
 const page = (items: DownloaderItem[], nextCursor?: string): DownloaderPage =>
   nextCursor ? { items, nextCursor } : { items };
 
-function renderDiscover() {
+/** Discover and its pages, opened at `path` (a source's page unless told otherwise). */
+function renderDiscover(path = '/discover/sources/src/latest') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -86,7 +99,16 @@ function renderDiscover() {
     <QueryClientProvider client={client}>
       <I18nProvider initial="en">
         <ToastProvider>
-          <Discover />
+          <MemoryRouter initialEntries={[path]}>
+            <Routes>
+              <Route path="/discover" element={<DiscoverPage />} />
+              <Route path="/discover/sources/:id" element={<SourcePage />} />
+              <Route path="/discover/sources/:id/latest" element={<SourceFeaturePage feature="latest" />} />
+              <Route path="/discover/sources/:id/albums" element={<SourceFeaturePage feature="albums" />} />
+              <Route path="/discover/sources/:id/search" element={<SourceFeaturePage feature="search" />} />
+              <Route path="/discover/sources/:id/albums/:albumId" element={<AlbumPage />} />
+            </Routes>
+          </MemoryRouter>
         </ToastProvider>
       </I18nProvider>
     </QueryClientProvider>,
@@ -97,36 +119,41 @@ function renderDiscover() {
 const list = (...downloaders: Downloader[]) => () => json(200, { downloaders });
 
 describe('Discover', () => {
-  it('says no source is installed when the server has no plugin', async () => {
-    stubFetch({ '/api/downloaders': list() });
-    renderDiscover();
-    expect(await screen.findByText('No sources installed')).toBeInTheDocument();
-  });
-
-  it('shows the source picker only with two plugins or more', async () => {
-    stubFetch({
-      '/api/downloaders': list(downloader()),
-      '/api/downloaders/src/latest': () => json(200, page([track()])),
-    });
-    renderDiscover();
-    await screen.findByText('Night rain');
-    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
-    expect(screen.queryByRole('radio', { name: 'Source One' })).not.toBeInTheDocument();
-  });
-
-  it('switches source with the picker', async () => {
+  it('lists the public library first, then every plugin with its own line, each to go into', async () => {
     const calls = stubFetch({
-      '/api/downloaders': list(downloader(), downloader({ id: 'two', name: 'Source Two' })),
-      '/api/downloaders/src/latest': () => json(200, page([track()])),
+      '/api/downloaders': list(
+        downloader({ description: { en: 'Rain and storms', fr: 'Pluie et orages' } }),
+        downloader({ id: 'two', name: 'Source Two', icon: 'https://two.example/icon.png' }),
+      ),
       '/api/downloaders/two/latest': () => json(200, page([track({ id: 'x', title: 'Wind howl' })])),
     });
-    const user = renderDiscover();
-    await screen.findByText('Night rain');
-    const picker = screen.getByRole('radiogroup', { name: 'Source' });
-    expect(within(picker).getByRole('radio', { name: 'Source One' })).toBeChecked();
-    await user.click(within(picker).getByRole('radio', { name: 'Source Two' }));
+    const user = renderDiscover('/discover');
+    const sources = await screen.findByRole('list', { name: 'Sources' });
+    await within(sources).findByText('Source Two');
+    const rows = within(sources).getAllByRole('listitem');
+    expect(rows.map((row) => row.querySelector('.font-medium')?.textContent)).toEqual([
+      'Public library',
+      'Source One',
+      'Source Two',
+    ]);
+    expect(rows[1]).toHaveTextContent('Rain and storms');
+    expect(rows[2].querySelector('img')).toHaveAttribute('src', 'https://two.example/icon.png');
+    // A favicon is drawn whole, at the size of the line icons of the other rows.
+    expect(rows[2].querySelector('img')).toHaveClass('size-5', 'object-contain');
+    // Nothing is listed before the reader goes into a source.
+    expect(calls.some((c) => c.url.endsWith('/latest'))).toBe(false);
+
+    await user.click(within(rows[2]).getByRole('button', { name: 'Browse Source Two' }));
+    expect(await screen.findByRole('heading', { name: 'Source Two' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Discover' })).toHaveAttribute('href', '/discover');
+    await user.click(screen.getByRole('button', { name: 'Browse Latest' }));
     expect(await screen.findByText('Wind howl')).toBeInTheDocument();
-    expect(calls.map((c) => c.url)).toContain('/api/downloaders/two/latest');
+  });
+
+  it('says so when the address names no loaded source', async () => {
+    stubFetch({ '/api/downloaders': list(downloader()) });
+    renderDiscover('/discover/sources/gone');
+    expect(await screen.findByText('This source is not available')).toBeInTheDocument();
   });
 
   it('ends a track subtitle with its length and size, when the source gives them', async () => {
@@ -213,7 +240,7 @@ describe('Discover', () => {
     expect(screen.queryByRole('button', { name: 'Listen to Forest album' })).not.toBeInTheDocument();
   });
 
-  it('opens an album and lists its tracks when the plugin exports getAlbum', async () => {
+  it('opens an album on its own page, under its source, and lists its tracks', async () => {
     const calls = stubFetch({
       '/api/downloaders': list(downloader({ functions: ['latest', 'getAlbum', 'download'] })),
       '/api/downloaders/src/latest': () =>
@@ -229,40 +256,72 @@ describe('Discover', () => {
     const opens = screen.getAllByRole('button', { name: 'Open' });
     expect(opens).toHaveLength(1);
     await user.click(opens[0]);
+    expect(await screen.findByRole('heading', { name: 'Forest album' })).toBeInTheDocument();
     expect(await screen.findByText('Owl call')).toBeInTheDocument();
-    expect(screen.getByText('1 track')).toBeInTheDocument();
     expect(calls.map((c) => c.url)).toContain('/api/downloaders/src/albums/al%2F1');
-    await user.click(screen.getByRole('button', { name: 'Back to the results' }));
+    await user.click(screen.getByRole('link', { name: 'Back to Latest' }));
     expect(await screen.findByText('Night rain')).toBeInTheDocument();
   });
 
-  it('switches between latest and albums only when the plugin exports both', async () => {
+  it('lists what the source offers, one row each, and lists nothing before one is chosen', async () => {
     const calls = stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['latest', 'listAlbums'] })),
-      '/api/downloaders/src/latest': () => json(200, page([track()])),
+      '/api/downloaders': list(downloader({ functions: ['latest', 'listAlbums', 'getAlbum'] })),
       '/api/downloaders/src/albums': () =>
         json(200, page([track({ id: 'al1', kind: 'album', title: 'Cave album' })])),
+      '/api/downloaders/src/albums/al1': () =>
+        json(200, {
+          album: track({ id: 'al1', kind: 'album', title: 'Cave album' }),
+          tracks: page([track({ id: 'c1', title: 'Drip', albumId: 'al1' })]),
+        }),
     });
-    const user = renderDiscover();
-    await screen.findByText('Night rain');
-    expect(calls.some((c) => c.url === '/api/downloaders/src/albums')).toBe(false);
-    await user.click(screen.getByRole('radio', { name: 'Albums' }));
+    const user = renderDiscover('/discover/sources/src');
+    const features = await screen.findByRole('list', { name: 'What this source offers' });
+    // No search row: this plugin exports no search.
+    expect(
+      within(features)
+        .getAllByRole('listitem')
+        .map((row) => row.querySelector('.font-medium')?.textContent),
+    ).toEqual(['Latest', 'Albums']);
+    expect(calls.some((c) => c.url.startsWith('/api/downloaders/src/'))).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: 'Browse Albums' }));
     expect(await screen.findByText('Cave album')).toBeInTheDocument();
-    expect(screen.queryByText('Night rain')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: 'Latest' }));
-    expect(await screen.findByText('Night rain')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Source One' })).toHaveAttribute(
+      'href',
+      '/discover/sources/src',
+    );
+    expect(calls.some((c) => c.url === '/api/downloaders/src/latest')).toBe(false);
+
+    // An album goes back to the list it was opened from, not to another one.
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    expect(await screen.findByText('Drip')).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Back to Albums' }));
+    expect(await screen.findByText('Cave album')).toBeInTheDocument();
   });
 
-  it('has no latest and albums switch with only one of them', async () => {
-    stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['listAlbums'] })),
-      '/api/downloaders/src/albums': () =>
+  it('searches the source, and an album opened from the results comes back to them', async () => {
+    const calls = stubFetch({
+      '/api/downloaders': list(downloader({ functions: ['search', 'getAlbum'] })),
+      '/api/downloaders/src/search?q=cave': () =>
         json(200, page([track({ id: 'al1', kind: 'album', title: 'Cave album' })])),
+      '/api/downloaders/src/albums/al1': () =>
+        json(200, {
+          album: track({ id: 'al1', kind: 'album', title: 'Cave album' }),
+          tracks: page([track({ id: 'c1', title: 'Drip', albumId: 'al1' })]),
+        }),
     });
-    renderDiscover();
+    const user = renderDiscover('/discover/sources/src');
+    await user.click(await screen.findByRole('button', { name: 'Browse Search' }));
+    await user.type(await screen.findByRole('searchbox'), 'cave');
+    await user.click(screen.getByRole('button', { name: 'Search' }));
     expect(await screen.findByText('Cave album')).toBeInTheDocument();
-    expect(screen.queryByRole('radio', { name: 'Latest' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('radio', { name: 'Albums' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    expect(await screen.findByText('Drip')).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Back to Search' }));
+    expect(await screen.findByText('Cave album')).toBeInTheDocument();
+    expect(screen.getByRole('searchbox')).toHaveValue('cave');
+    expect(calls.filter((c) => c.url === '/api/downloaders/src/search?q=cave').length).toBeGreaterThan(0);
   });
 
   it('asks for the next page with its cursor on Show more', async () => {
@@ -291,13 +350,16 @@ describe('Discover', () => {
       '/api/downloaders/proxied/latest': () => json(200, page([track({ coverUrl })])),
       '/api/downloaders/direct/latest': () => json(200, page([track({ id: 'd1', title: 'Direct rain', coverUrl })])),
     });
-    const user = renderDiscover();
+    const user = renderDiscover('/discover/sources/proxied/latest');
     const row = (await screen.findByText('Night rain')).closest('li')!;
     expect(row.querySelector('img')).toHaveAttribute(
       'src',
       `/api/downloaders/proxied/cover?url=${encodeURIComponent(coverUrl)}`,
     );
-    await user.click(screen.getByRole('radio', { name: 'Direct' }));
+    await user.click(screen.getByRole('link', { name: 'Back to Proxied' }));
+    await user.click(await screen.findByRole('link', { name: 'Back to Discover' }));
+    await user.click(await screen.findByRole('button', { name: 'Browse Direct' }));
+    await user.click(await screen.findByRole('button', { name: 'Browse Latest' }));
     const direct = (await screen.findByText('Direct rain')).closest('li')!;
     expect(direct.querySelector('img')).toHaveAttribute('src', coverUrl);
   });

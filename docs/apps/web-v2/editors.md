@@ -9,6 +9,10 @@ This doc is a spec: the rules below are the behavior the app promises.
 - **Upload sounds** takes several files at once and reports a result per file. Each uploaded
   sound can be edited right away from that summary: its editor opens over it, and closing the
   editor comes back to the summary, which shows the sound's current name.
+- **File tags** (ID3, Vorbis comments, MP4 atoms) fill a new sound: the title becomes its name
+  (an explicit name wins, else the file name), artists, album and year fill its details, and an
+  embedded cover becomes its image, stored like any image upload and changeable afterwards. The
+  summary previews each uploaded sound with that picture and those details.
 - **Sound editor**: name, illustration, play mode, volume, wait bounds, volume variation and
   scenes.
 - **More details** (a folding section): where a sound is from — artists, year, movie, game, tv,
@@ -19,8 +23,8 @@ This doc is a spec: the rules below are the behavior the app promises.
 
 ## Mix editor
 
-The Mixes page has one **New** button; its menu (a drop-down on wider screens, a panel on
-phones, like a tile's menu) starts either a mix or a playlist.
+The Library has one **New** button; its menu (a drop-down on wider screens, a panel on
+phones, like a tile's menu) uploads sounds, or starts a mix or a playlist.
 
 Picks sounds and sets, per sound, its volume and play mode, plus the mix's scenes. A
 "random gaps" item shows its shortest and longest wait. It also picks the **playlists** the mix

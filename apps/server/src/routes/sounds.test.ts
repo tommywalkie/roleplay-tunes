@@ -1,8 +1,9 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import type { Library, Sound } from '@dnd/shared';
+import type { DiscoverCatalog, Sound } from '@dnd/shared';
 import { buildApp } from '../app.js';
 import { config } from '../config.js';
 import {
@@ -43,6 +44,73 @@ describe('upload', () => {
     expect((await uploadSound(app, user, { filename: '___.wav' })).name).toBe('Sound');
     const long = await uploadSound(app, user, { filename: `${'x'.repeat(150)}.wav` });
     expect(long.name).toHaveLength(100);
+  });
+
+  /** A WAV carrying an ID3v2.3 tag in an `id3 ` chunk: title, artist, album, year and a cover. */
+  async function taggedWav() {
+    const cover = await sharp({
+      create: { width: 8, height: 8, channels: 3, background: { r: 200, g: 40, b: 40 } },
+    })
+      .png()
+      .toBuffer();
+    const frame = (id: string, data: Buffer) => {
+      const header = Buffer.alloc(10);
+      header.write(id, 0, 'latin1');
+      header.writeUInt32BE(data.length, 4);
+      return Buffer.concat([header, data]);
+    };
+    const text = (id: string, value: string) =>
+      frame(id, Buffer.concat([Buffer.from([0]), Buffer.from(value, 'latin1')]));
+    const frames = Buffer.concat([
+      text('TIT2', 'Tavern Night'),
+      text('TPE1', 'The Bards'),
+      text('TALB', 'Inns of the Realm'),
+      text('TYER', '1999'),
+      frame(
+        'APIC',
+        Buffer.concat([Buffer.from([0]), Buffer.from('image/png\0', 'latin1'), Buffer.from([3, 0]), cover]),
+      ),
+    ]);
+    const size = frames.length;
+    const tag = Buffer.concat([
+      Buffer.from([0x49, 0x44, 0x33, 3, 0, 0]),
+      // A synchsafe size: 7 bits per byte.
+      Buffer.from([(size >> 21) & 0x7f, (size >> 14) & 0x7f, (size >> 7) & 0x7f, size & 0x7f]),
+      frames,
+    ]);
+    const chunk = Buffer.alloc(8);
+    chunk.write('id3 ', 0, 'latin1');
+    chunk.writeUInt32LE(tag.length, 4);
+    const wav = Buffer.concat([wavFile(), chunk, tag]);
+    wav.writeUInt32LE(wav.length - 8, 4);
+    return wav;
+  }
+
+  it('fills the name, details and picture from the file tags', async () => {
+    const user = await signUp(app);
+    const sound = await uploadSound(app, user, { filename: 'track01.wav', content: await taggedWav() });
+    expect(sound).toMatchObject({
+      name: 'Tavern Night',
+      artists: 'The Bards',
+      album: 'Inns of the Realm',
+      year: '1999',
+    });
+    expect(sound.illustration.type).toBe('image');
+    const url = sound.illustration.type === 'image' ? sound.illustration.url : '';
+    // The cover is stored like any image upload: listed among the user's images.
+    const listed = await call(app, user, 'GET', '/api/images');
+    expect(listed.statusCode, listed.body).toBe(200);
+    expect(JSON.stringify(listed.json())).toContain(url.replace('/api/images/', ''));
+  });
+
+  it('keeps an explicit name over the tag title', async () => {
+    const user = await signUp(app);
+    const sound = await uploadSound(app, user, {
+      content: await taggedWav(),
+      fields: { name: 'Common room' },
+    });
+    expect(sound.name).toBe('Common room');
+    expect(sound.artists).toBe('The Bards');
   });
 
   it('uses and trims an explicit name', async () => {
@@ -548,7 +616,7 @@ describe('own loop settings of an added sound', () => {
   const listed = async (user: TestUser, id: string): Promise<Sound | undefined> =>
     ((await call(app, user, 'GET', '/api/sounds')).json() as Sound[]).find((s) => s.id === id);
   const inLibrary = async (user: TestUser, id: string) =>
-    ((await call(app, user, 'GET', '/api/library')).json() as Library).sounds.find(
+    ((await call(app, user, 'GET', '/api/discover')).json() as DiscoverCatalog).sounds.find(
       (s) => s.id === id,
     );
 

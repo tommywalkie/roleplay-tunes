@@ -91,7 +91,7 @@ const PROTECTED: RouteCase[] = [
   { method: 'DELETE', route: '/api/scenes/:id/image', resource: 'scene' },
   { method: 'GET', route: '/api/images/:key' },
   { method: 'GET', route: '/api/images' },
-  { method: 'GET', route: '/api/library' },
+  { method: 'GET', route: '/api/discover' },
   { method: 'PUT', route: '/api/library/sounds/:id', resource: 'sound' },
   { method: 'DELETE', route: '/api/library/sounds/:id', resource: 'sound' },
   { method: 'PUT', route: '/api/library/mixes/:id', resource: 'mix' },

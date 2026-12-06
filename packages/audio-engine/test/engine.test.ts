@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EngineEvents } from '../src';
+import { encodeFakeAudio } from '../src/testing';
 import { flush, graphNodes, layer, layerNodes, settled, setup } from './helpers';
 
 afterEach(() => {
@@ -218,6 +219,43 @@ describe('loop layers', () => {
       { code: 'DECODE_FAILED', soundId: 'rain' },
     ]);
     expect(ctx.playingSources()).toHaveLength(0);
+  });
+});
+
+describe('starting a mix', () => {
+  it('waits for every sound, then starts all its layers together', async () => {
+    vi.useFakeTimers();
+    const { engine, ctx, fetchSound } = setup({
+      sounds: { rain: { seconds: 60 }, wind: { seconds: 30 } },
+    });
+    let release!: () => void;
+    fetchSound.mockImplementation((d) =>
+      d.id === 'wind'
+        ? new Promise<ArrayBuffer>((r) => {
+            release = () => r(encodeFakeAudio({ seconds: 30 }));
+          })
+        : Promise.resolve(encodeFakeAudio({ seconds: 60 })),
+    );
+
+    engine.playMix({
+      id: 'm',
+      name: 'Rain and wind',
+      layers: [layer('l1', 'rain'), layer('l2', 'wind')],
+    });
+    await flush();
+
+    // Wind is still loading: rain has its buffer, but neither layer is audible yet.
+    expect(engine.getSnapshot().mix?.layers.map((l) => l.load)).toEqual(['ready', 'loading']);
+    const rain = ctx.sources().find((s) => s.buffer?.duration === 60)!;
+    expect(layerNodes(rain).voice.gain.value).toBe(0);
+
+    release();
+    await flush();
+
+    // Every sound is ready, so the whole mix fades in together.
+    const wind = ctx.sources().find((s) => s.buffer?.duration === 30)!;
+    expect(layerNodes(rain).voice.gain.valueAt(1)).toBeCloseTo(1);
+    expect(layerNodes(wind).voice.gain.valueAt(1)).toBeCloseTo(1);
   });
 });
 

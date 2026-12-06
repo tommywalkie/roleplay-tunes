@@ -33,6 +33,18 @@ docker run -d -p 3000:3000 -v ambiance-data:/data \
 Every setting is listed and explained in `.env.example`; the server refuses to run on an invalid
 value.
 
+## Docker Compose
+
+`compose.example.yml` at the repo root runs the app with its two optional layers: a **cache**
+(Redis) and a **browser** for the plugins that browse (`chromedp/headless-shell`, a headless
+Chromium reached over CDP). Copy it to `compose.yml`, set the values marked "change me", then
+`docker compose up -d`. Each layer is optional: remove its service and its lines in the app's
+`environment` and the server falls back to its built-in memory cache, or lists browsing plugins
+as not loaded. The cache can be any store speaking the Redis protocol (Valkey, Kvrocks, Garnet)
+in place of Redis. Chromium only answers a CDP Host that is an IP or a `*.localhost` name, so the
+browser service is named `browser.localhost` and reached by that name — no fixed IP, no subnet to
+reserve on the host.
+
 ## Network
 
 The web app's dev port is fixed because the server trusts that origin by default, and in

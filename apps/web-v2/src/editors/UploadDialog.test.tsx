@@ -41,7 +41,22 @@ function stubServer() {
       if (file.name.startsWith('bad')) {
         return json(415, { error: { code: 'unsupported_type', message: 'Not a readable audio file' } });
       }
-      const sound = makeSound({ id: `s${++seq}`, name: file.name.replace(/\.[^.]+$/, ''), access: 'owner' });
+      // A file whose name starts with "tagged" comes back as its tags would make it.
+      const tags: Partial<Sound> = file.name.startsWith('tagged')
+        ? {
+            name: 'Tavern Night',
+            artists: 'The Bards',
+            album: 'Inns of the Realm',
+            year: '1999',
+            illustration: { type: 'image', url: '/api/images/cover' },
+          }
+        : {};
+      const sound = makeSound({
+        id: `s${++seq}`,
+        name: file.name.replace(/\.[^.]+$/, ''),
+        access: 'owner',
+        ...tags,
+      });
       sounds = [...sounds, sound];
       return json(201, sound);
     }
@@ -102,6 +117,16 @@ describe('UploadDialog', () => {
     expect(row.getByText('Uploaded')).toBeInTheDocument();
     expect(await row.findByRole('button', { name: 'Edit Rain' })).toBeInTheDocument();
     expect(screen.getByText('1 of 1 uploaded')).toBeInTheDocument();
+  });
+
+  it('previews an uploaded sound with the picture and details its file gave it', async () => {
+    stubServer();
+    const { user } = renderUpload();
+    await upload(user, 'tagged-track01.mp3');
+    const row = await rowOf('Tavern Night');
+    expect(row.getByText('The Bards · Inns of the Realm · 1999')).toBeInTheDocument();
+    const picture = screen.getByText('Tavern Night').closest('li')!.querySelector('img');
+    expect(picture).toHaveAttribute('src', '/api/images/cover');
   });
 
   it('offers no edit for a refused file', async () => {

@@ -81,7 +81,7 @@ export function useDownloadTrack() {
       }),
     onSuccess: () => {
       // A new sound is an upload: storage, the library and the board all move.
-      for (const key of [keys.sounds, keys.mixes, keys.scenes, keys.me, keys.library]) {
+      for (const key of [keys.sounds, keys.mixes, keys.scenes, keys.me, keys.discover]) {
         void qc.invalidateQueries({ queryKey: key });
       }
     },

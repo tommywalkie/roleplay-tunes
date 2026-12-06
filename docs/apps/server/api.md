@@ -30,6 +30,13 @@ The auth library serves its own routes — see [`auth.md`](auth.md).
 The release notes, the rules, and the contact form (rate-limited and honeypot-checked) — see
 [`content.md`](content.md).
 
+## Discover and libraries
+
+`GET /api/discover` is the catalog of every public sound and mix, each with the caller's relation
+to it (`available`, `added`, or `owner`). `PUT` and `DELETE` on `/api/library/sounds/:id` and
+`/api/library/mixes/:id` add a public item to the caller's own library or take it back out (see
+[`sharing.md`](sharing.md)).
+
 ## Downloaders
 
 The `/api/downloaders` routes go through the **plugin system** (see [`plugins.md`](plugins.md)):

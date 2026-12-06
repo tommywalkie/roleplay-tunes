@@ -1,0 +1,63 @@
+# Roleplay Tunes with its two optional layers: a cache and a browser for the downloader plugins.
+#
+#   cp compose.example.yml compose.yml   # then set the values marked "change me"
+#   docker compose up -d
+#
+# Every setting is explained in .env.example and docs/ops/deployment.md.
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    environment:
+      AUTH_SECRET: change-me-to-a-long-random-value # openssl rand -base64 48; keep it between restarts
+      PUBLIC_URL: https://ambiance.example.com # change me: the address people type
+      ADMIN_EMAIL: you@example.com # change me, and register it right after the first start
+
+      # The cache (optional). Without these two lines, and without the `cache` service below,
+      # the server keeps its cache in its own memory (node-cache), emptied at each restart.
+      # Any store speaking the Redis protocol works here: Redis, Valkey, Kvrocks, Garnet.
+      CACHE_MODE: redis
+      CACHE_STORE_URL: redis://cache:6379
+
+      # The browser for plugins that browse (optional). Without this line, and without the
+      # `browser.localhost` service below, those plugins are listed as not loaded on the
+      # Admin page. Chromium only answers a Host that is an IP or a `*.localhost` name, so
+      # the service is named `browser.localhost` and reached by that name, with no fixed IP.
+      PLUGINS_BROWSER_URL: http://browser.localhost:9222
+    volumes:
+      - data:/data # database, audio files and images: back this up
+      - ./plugins:/plugins:ro # one folder per downloader plugin
+    depends_on:
+      - cache
+      - browser.localhost
+    networks:
+      - ambiance
+
+  cache:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Keep the cache across restarts; drop this line to keep it in memory only.
+    command: ['redis-server', '--save', '60', '1']
+    volumes:
+      - cache:/data
+    networks:
+      - ambiance
+
+  # The dot in the name is deliberate: Chromium only accepts a Host header that is an IP or
+  # a `*.localhost` name, and Docker resolves `browser.localhost` like any service name.
+  browser.localhost:
+    image: chromedp/headless-shell:stable
+    restart: unless-stopped
+    # Not published on the host: only the app reaches it.
+    networks:
+      - ambiance
+
+networks:
+  ambiance:
+
+volumes:
+  data:
+  cache:

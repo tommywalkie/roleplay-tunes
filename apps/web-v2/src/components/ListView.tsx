@@ -10,14 +10,16 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useCallback, useId, useState } from 'react';
+import { useCategories } from '../api/hooks';
 import { useI18n } from '../i18n';
 import type { MessageKey } from '../i18n/en';
+import { CategoryFilter } from './Categories';
 import { Menu } from './Menu';
-import { Button, cx, EmptyState, Icon, IconButton } from './ui';
+import { Button, cx, EmptyState, Icon, IconButton, Segmented } from './ui';
 
 /**
  * How a list page shows its items: tiles with their details, tiles with only their picture and
- * name, narrow tiles with no menu, or rows like the Library's.
+ * name, narrow tiles with no menu, or rows with every detail.
  */
 export const LAYOUTS = ['classic', 'compact', 'tiny', 'list'] as const;
 export type Layout = (typeof LAYOUTS)[number];
@@ -29,9 +31,23 @@ const LAYOUT_ITEMS: { value: Layout; label: MessageKey; hint: MessageKey; icon: 
   { value: 'list', label: 'view.list', hint: 'view.list.hint', icon: LayoutList },
 ];
 
+/**
+ * How many items one page holds: `auto` fits the screen (the tiles' own sizing), a fixed number,
+ * or `all` on one page.
+ */
+export const PAGE_SIZES = ['auto', '10', '20', '50', 'all'] as const;
+export type PageSizeChoice = (typeof PAGE_SIZES)[number];
+
+/** The page size a choice gives: `auto` is the page's own fitted size; `all` holds every item. */
+export function pageSizeOf(choice: PageSizeChoice, auto: number, total: number): number {
+  if (choice === 'auto') return auto;
+  if (choice === 'all') return Math.max(1, total);
+  return Number(choice);
+}
+
 /** Which items a list page leaves out. The defaults show everything. */
 export interface ListFilters {
-  /** Only the items the reader uploaded or made, none added from the Library. */
+  /** Only the items the reader uploaded or made, none added from Discover. */
   ownedOnly: boolean;
   /** Sounds marked as copyrighted. */
   hideCopyrighted: boolean;
@@ -42,13 +58,26 @@ export const DEFAULT_FILTERS: ListFilters = {
   hideCopyrighted: false,
 };
 
-/** The page a view belongs to: each keeps its own. */
-export type ListPage = 'sounds' | 'mixes';
+/**
+ * The page a view belongs to: each keeps its own. `library` is the user's own sounds and mixes,
+ * `discover` the public ones everybody shares.
+ */
+export type ListPage = 'library' | 'discover';
 
-/** The filters each page offers: the sound-only ones mean nothing for mixes. */
+/** The filters each page offers: everything public is somebody's, so "mine only" means nothing there. */
 const PAGE_FILTERS: Record<ListPage, (keyof ListFilters)[]> = {
-  sounds: ['ownedOnly', 'hideCopyrighted'],
-  mixes: ['ownedOnly'],
+  library: ['ownedOnly', 'hideCopyrighted'],
+  discover: ['hideCopyrighted'],
+};
+
+/** Which kind of item a list shows: both together, sounds only, or mixes (and playlists) only. */
+export const ITEM_KINDS = ['all', 'sounds', 'mixes'] as const;
+export type ItemKind = (typeof ITEM_KINDS)[number];
+
+const KIND_LABELS: Record<ItemKind, MessageKey> = {
+  all: 'view.kind.all',
+  sounds: 'view.kind.sounds',
+  mixes: 'view.kind.mixes',
 };
 
 /** The license code of copyrighted sounds. */
@@ -57,13 +86,20 @@ const COPYRIGHTED = 'private-use';
 interface ListView {
   layout: Layout;
   filters: ListFilters;
+  pageSize: PageSizeChoice;
+  kind: ItemKind;
 }
 
 const storageKey = (page: ListPage) => `ambiance.view.${page}`;
 
 /** The saved view, or the default one for anything missing or unreadable. */
 export function readView(page: ListPage): ListView {
-  const fallback: ListView = { layout: 'classic', filters: DEFAULT_FILTERS };
+  const fallback: ListView = {
+    layout: 'classic',
+    filters: DEFAULT_FILTERS,
+    pageSize: 'auto',
+    kind: 'all',
+  };
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey(page)) ?? 'null') as Partial<ListView> | null;
     if (!saved || typeof saved !== 'object') return fallback;
@@ -73,7 +109,11 @@ export function readView(page: ListPage): ListView {
       const value = saved.filters?.[key];
       if (typeof value === 'boolean') filters[key] = value;
     }
-    return { layout, filters };
+    const pageSize = PAGE_SIZES.includes(saved.pageSize as PageSizeChoice)
+      ? (saved.pageSize as PageSizeChoice)
+      : 'auto';
+    const kind = ITEM_KINDS.includes(saved.kind as ItemKind) ? (saved.kind as ItemKind) : 'all';
+    return { layout, filters, pageSize, kind };
   } catch {
     return fallback;
   }
@@ -84,6 +124,8 @@ export function readView(page: ListPage): ListView {
  */
 export function useListView(page: ListPage) {
   const [view, setView] = useState(() => readView(page));
+  // The chosen categories hold for this visit only, as they always did.
+  const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const save = useCallback(
     (next: ListView) => {
       setView(next);
@@ -100,13 +142,28 @@ export function useListView(page: ListPage) {
     layout: view.layout,
     filters: view.filters,
     offered,
-    activeCount: activeFilterCount(view.filters, offered),
+    categoryIds,
+    setCategoryIds,
+    /** The filters at work, the kind and the category choice counting as one each. */
+    activeCount:
+      activeFilterCount(view.filters, offered) +
+      (categoryIds.length > 0 ? 1 : 0) +
+      (view.kind !== 'all' ? 1 : 0),
+    kind: view.kind,
+    setKind: (kind: ItemKind) => save({ ...view, kind }),
+    /** Whether the kind filter lets this kind of item through. */
+    shows: (kind: 'sounds' | 'mixes') => view.kind === 'all' || view.kind === kind,
+    pageSize: view.pageSize,
+    setPageSize: (pageSize: PageSizeChoice) => save({ ...view, pageSize }),
     setLayout: (layout: Layout) => save({ ...view, layout }),
     setFilter: (key: keyof ListFilters, value: boolean) =>
       save({ ...view, filters: { ...view.filters, [key]: value } }),
-    resetFilters: () => save({ ...view, filters: DEFAULT_FILTERS }),
+    resetFilters: () => {
+      save({ ...view, filters: DEFAULT_FILTERS, kind: 'all' });
+      setCategoryIds([]);
+    },
     /** Changes whenever what the list holds changes, for the pages' reset key. */
-    key: `${view.layout}\n${JSON.stringify(view.filters)}`,
+    key: `${view.layout}\n${view.pageSize}\n${view.kind}\n${JSON.stringify(view.filters)}\n${categoryIds.join()}`,
   };
 }
 
@@ -146,6 +203,7 @@ export function ViewControl({ view }: { view: ListViewState }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const close = useCallback(() => setAnchor(null), []);
   const displayId = useId();
+  const hasCategories = (useCategories().data ?? []).length > 0;
   const label =
     view.activeCount > 0 ? t('view.labelActive', { n: view.activeCount }) : t('view.label');
   return (
@@ -169,7 +227,14 @@ export function ViewControl({ view }: { view: ListViewState }) {
         )}
       </span>
       {anchor && (
-        <Menu title={t('view.label')} anchor={anchor} onClose={close} width={320}>
+        <Menu
+          title={t('view.label')}
+          anchor={anchor}
+          onClose={close}
+          width={320}
+          onReset={view.resetFilters}
+          resetDisabled={view.activeCount === 0}
+        >
           <div className="flex flex-col gap-4 p-2">
             <section className="flex flex-col gap-1">
               <h3 id={displayId} className="text-[13px] leading-5 text-ink-2">
@@ -204,7 +269,40 @@ export function ViewControl({ view }: { view: ListViewState }) {
               </div>
             </section>
             <section className="flex flex-col gap-1">
-              <h3 className="text-[13px] leading-5 text-ink-2">{t('view.filters')}</h3>
+              <h3 className="text-[13px] leading-5 text-ink-2">{t('view.pageSize')}</h3>
+              <Segmented
+                label={t('view.pageSize')}
+                value={view.pageSize}
+                onChange={view.setPageSize}
+                options={PAGE_SIZES.map((size) => ({
+                  value: size,
+                  label:
+                    size === 'auto' ? t('view.pageSize.auto') : size === 'all' ? t('view.pageSize.all') : size,
+                }))}
+              />
+              <p className="px-1 text-[12px] leading-4 text-ink-3">{t('view.pageSize.hint')}</p>
+            </section>
+            <section className="flex flex-col gap-1">
+              <h3 className="text-[13px] leading-5 text-ink-2">{t('view.kind')}</h3>
+              <Segmented
+                label={t('view.kind')}
+                value={view.kind}
+                onChange={view.setKind}
+                options={ITEM_KINDS.map((kind) => ({ value: kind, label: t(KIND_LABELS[kind]) }))}
+              />
+            </section>
+            {hasCategories && (
+              <section className="flex flex-col gap-1">
+                <h3 className="text-[13px] leading-5 text-ink-2">{t('categories.label')}</h3>
+                <CategoryFilter
+                  value={view.categoryIds}
+                  onChange={view.setCategoryIds}
+                  layout="wrap"
+                />
+              </section>
+            )}
+            <section className="flex flex-col gap-1">
+              <h3 className="text-[13px] leading-5 text-ink-2">{t('view.otherFilters')}</h3>
               {view.offered.map((key) => {
                 return (
                   <Toggle
@@ -216,14 +314,6 @@ export function ViewControl({ view }: { view: ListViewState }) {
                   />
                 );
               })}
-              <Button
-                variant="ghost"
-                disabled={view.activeCount === 0}
-                onClick={view.resetFilters}
-                className="mt-1 self-start"
-              >
-                {t('view.reset')}
-              </Button>
             </section>
           </div>
         </Menu>

@@ -27,6 +27,7 @@ COPY apps/server/package.json apps/server/
 COPY apps/web-v2/package.json apps/web-v2/
 COPY packages/shared/package.json packages/shared/
 COPY packages/audio-engine/package.json packages/audio-engine/
+COPY packages/plugin-sdk/package.json packages/plugin-sdk/
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
   pnpm install --frozen-lockfile
 

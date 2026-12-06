@@ -373,15 +373,15 @@ describe('AdminPage plugins', () => {
   /** The list row of a plugin, found by the name it shows. */
   const pluginRow = async (name: string) => within((await screen.findByText(name)).closest('li')!);
 
-  it('lists loaded plugins, and failed folders with the reason', async () => {
+  it('lists plugins with no status line, and failed folders with the reason', async () => {
     stubFetch(routes());
     renderAdmin();
     const archive = await pluginRow('Sound Archive');
     expect(archive.getByText('1.2.0 · Archivist')).toBeInTheDocument();
-    expect(archive.getByText('Loaded')).toBeInTheDocument();
+    expect(archive.queryByText(/Not loaded/)).not.toBeInTheDocument();
+    expect(archive.queryByText('Loaded')).not.toBeInTheDocument();
     const broken = await pluginRow('broken-folder');
     expect(broken.getByText('Not loaded: manifest.json is missing')).toBeInTheDocument();
-    expect(broken.queryByText('Loaded')).not.toBeInTheDocument();
   });
 
   it('says so when the plugins folder holds nothing', async () => {

@@ -13,6 +13,7 @@ import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
+import { DATA_FUNCTIONS } from '@dnd/plugin-sdk';
 import { config } from '../config.js';
 import { readSetting, writeSetting } from '../settings.js';
 import { browse, browseText, browserAvailable, closeBrowser, type BrowseOptions } from './browser.js';
@@ -383,7 +384,7 @@ interface FetchPayload {
 }
 
 /** The data functions whose results are cached (the others answer audio or image sources). */
-const CACHED_FUNCTIONS = new Set(['latest', 'search', 'listAlbums', 'getAlbum', 'getTrack']);
+const CACHED_FUNCTIONS = new Set<string>(DATA_FUNCTIONS);
 
 /** JSON with object keys sorted, so the same arguments always give the same cache key. */
 function stableJson(value: unknown): string {
