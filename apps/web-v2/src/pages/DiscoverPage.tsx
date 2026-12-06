@@ -1,8 +1,10 @@
-import { AudioLines, FolderOpen, Globe } from 'lucide-react';
+import { AudioLines, FlaskConical, FolderOpen, Globe, Puzzle, Scale } from 'lucide-react';
 import { useDownloaders } from '../api/downloaders';
-import { BrowseRow, describeSource, sourcePath } from '../components/Discover';
+import { BrowseRow, describeSource, licenseTierOf, Pill, sourcePath } from '../components/Discover';
 import { Page, PUBLIC_SOURCE_PATH } from '../components/Page';
 import { ErrorNote, Spinner } from '../components/ui';
+import { licenseText } from '../editors/LicenseField';
+
 import { useI18n } from '../i18n';
 
 /**
@@ -27,17 +29,37 @@ export function DiscoverPage() {
           fallback={Globe}
           to={PUBLIC_SOURCE_PATH}
         />
-        {plugins.map((plugin) => (
-          <BrowseRow
-            key={plugin.id}
-            name={plugin.name}
-            description={describeSource(plugin, locale)}
-            icon={plugin.icon ?? undefined}
-            illustration={plugin.illustration}
-            fallback={plugin.kind === 'local' ? FolderOpen : AudioLines}
-            to={sourcePath(plugin.id)}
-          />
-        ))}
+        {plugins.map((plugin) => {
+          const tier = licenseTierOf(plugin.trackLicenses);
+          return (
+            <BrowseRow
+              key={plugin.id}
+              name={plugin.name}
+              description={describeSource(plugin, locale)}
+              icon={plugin.icon ?? undefined}
+              illustration={plugin.illustration}
+              fallback={plugin.kind === 'local' ? FolderOpen : AudioLines}
+              to={sourcePath(plugin.id)}
+              tags={
+                <>
+                  <Pill icon={plugin.kind === 'local' ? FolderOpen : Puzzle}>
+                    {t(plugin.kind === 'local' ? 'discover.kind.local' : 'discover.kind.plugin')}
+                  </Pill>
+                  {plugin.kind !== 'local' && (
+                    <Pill icon={FlaskConical}>{t('discover.kind.experimental')}</Pill>
+                  )}
+                  {tier && (
+                    <Pill icon={Scale}>
+                      {'tier' in tier
+                        ? t(`discover.licenseTier.${tier.tier}`)
+                        : licenseText(tier.license, t)}
+                    </Pill>
+                  )}
+                </>
+              }
+            />
+          );
+        })}
       </ul>
       {downloaders.isLoading && <Spinner label={t('discover.loading')} />}
       {downloaders.error ? (

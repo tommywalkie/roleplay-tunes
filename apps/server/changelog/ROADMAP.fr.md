@@ -1,6 +1,5 @@
 ## Roadmap
 
-- {quality-of-life} Modifier un son tout juste importé sans attendre : depuis le résumé d’un import de plusieurs fichiers, ouvrez chacun pour le modifier puis revenez au résumé. Depuis un téléchargeur, voyez avant de valider ce qui sera enregistré, puis le téléchargement continue en arrière-plan
 - {feature} Collections : regroupez des sons, des mix et des playlists pour les garder ensemble. Une collection ne joue rien elle-même, et se partage et s’ajoute comme un mix
 - {quality-of-life} Liens cassés : un son ou un mix supprimé alors que d’autres mix et scènes l’utilisent y reste, grisé avec une marque de lien cassé, en gardant son nom et son image, pour voir ce qui manque
 - {quality-of-life} Signaler un son ou un mix aux administrateurs, depuis l’élément lui-même

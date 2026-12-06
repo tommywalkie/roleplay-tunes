@@ -2,6 +2,8 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   Compass,
   SearchX,
   type LucideIcon,
@@ -292,10 +294,14 @@ export function useFittedRows(list: HTMLElement | null): number {
 /**
  * One page of `items` at a time. Back to the first page whenever `resetKey` changes (a new
  * search, other categories, another tab), and never past the last page when the list
- * shrinks under the reader.
+ * shrinks under the reader. The page is remembered per `resetKey` for the tab's session, so
+ * coming back from an item (an album, a sound) lands where the reader left, not at the top.
  */
 export function usePages<T>(items: T[], resetKey: string, size = PAGE_SIZE) {
-  const [state, setState] = useState({ key: resetKey, page: 0 });
+  const [state, setState] = useState(() => {
+    const saved = Number(sessionStorage.getItem(`listing-page:${resetKey}`));
+    return { key: resetKey, page: Number.isFinite(saved) && saved > 0 ? saved : 0 };
+  });
   const [turn, setTurn] = useState<PageTurn>({ phase: 'idle', direction: 1 });
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -305,6 +311,7 @@ export function usePages<T>(items: T[], resetKey: string, size = PAGE_SIZE) {
     (next: number, onTurned?: () => void) => {
       const commit = () => {
         setState({ key: resetKey, page: next });
+        sessionStorage.setItem(`listing-page:${resetKey}`, String(next));
         onTurned?.();
       };
       window.clearTimeout(timer.current);
@@ -325,6 +332,7 @@ export function usePages<T>(items: T[], resetKey: string, size = PAGE_SIZE) {
     page,
     pageCount,
     setPage,
+    size,
     shown: items.slice(page * size, (page + 1) * size),
     /** Put on the element holding the list: the old page fades out, the new one slides in. */
     motion: pageMotion(turn),
@@ -429,6 +437,8 @@ export function Pagination({
   pinned = false,
   className,
   action,
+  canLoadMore = false,
+  loadingMore = false,
 }: {
   pages: ReturnType<typeof usePages>;
   toTop?: boolean;
@@ -436,6 +446,10 @@ export function Pagination({
   className?: string;
   /** An extra control at the end of the pager row (e.g. a "load more" button). */
   action?: ReactNode;
+  /** The source has more than the loaded pages: "next" stays usable on the last loaded page. */
+  canLoadMore?: boolean;
+  /** The next cursor is being fetched: "next" spins instead of turning. */
+  loadingMore?: boolean;
 }) {
   const { t } = useI18n();
   const onChange = useCallback(
@@ -475,6 +489,13 @@ export function Pagination({
       )}
     >
       <IconButton
+        icon={ChevronsLeft}
+        label={t('pages.first')}
+        disabled={page === 0}
+        onClick={() => onChange(0)}
+        className={cx('disabled:opacity-40', pinned && 'max-lg:h-9')}
+      />
+      <IconButton
         icon={ChevronLeft}
         label={t('pages.previous')}
         disabled={page === 0}
@@ -482,13 +503,29 @@ export function Pagination({
         className={cx('disabled:opacity-40', pinned && 'max-lg:h-9')}
       />
       <span className="min-w-[88px] text-center text-[13px] leading-5 text-ink-2 tabular-nums">
-        {t('pages.current', { page: page + 1, count: pageCount })}
+        {canLoadMore ? (
+          // More pages may exist past the last loaded one: the count is not final yet.
+          <>
+            {t('pages.currentUnknown', { page: page + 1 })} <span className="text-ink-3">?</span>
+          </>
+        ) : (
+          t('pages.current', { page: page + 1, count: pageCount })
+        )}
       </span>
       <IconButton
         icon={ChevronRight}
         label={t('pages.next')}
-        disabled={page >= pageCount - 1}
+        busy={loadingMore}
+        disabled={(page >= pageCount - 1 && !canLoadMore) || loadingMore}
         onClick={() => onChange(page + 1)}
+        className={cx('disabled:opacity-40', pinned && 'max-lg:h-9')}
+      />
+      <IconButton
+        icon={ChevronsRight}
+        label={t('pages.last')}
+        // No known last page while the source can load more: Last is not available then.
+        disabled={canLoadMore || page >= pageCount - 1 || loadingMore}
+        onClick={() => onChange(pageCount - 1)}
         className={cx('disabled:opacity-40', pinned && 'max-lg:h-9')}
       />
       {action}

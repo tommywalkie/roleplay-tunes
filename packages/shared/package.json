@@ -17,7 +17,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@dnd/plugin-sdk": "workspace:^",
     "zod": "^4.6.5"
   },
   "devDependencies": {

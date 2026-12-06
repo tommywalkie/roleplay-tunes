@@ -405,7 +405,7 @@ describe('request cache', () => {
   /** Data functions (whose results are cached) next to one that is not, all asking the server. */
   const SEARCHER = String.raw`
 export default {
-  async search(ctx, { url, query, cursor }) {
+  async searchPage(ctx, { url, query, cursor }) {
     const text = await ctx.fetchText(url);
     if (query === 'boom') throw new Error('search failed');
     return { items: [{ id: query, title: text + ' / ' + query + ' / ' + (cursor ?? '-') + ' / ' + (ctx.env.K ?? '-') }] };
@@ -448,8 +448,8 @@ export default {
     });
     const path = fresh();
     const t0 = Date.now();
-    const first = await p.call('search', { url: `${server.url}${path}`, query: 'rain' });
-    const second = await p.call('search', { url: `${server.url}${path}`, query: 'rain' });
+    const first = await p.call('searchPage', { url: `${server.url}${path}`, query: 'rain' });
+    const second = await p.call('searchPage', { url: `${server.url}${path}`, query: 'rain' });
     expect(Date.now() - t0).toBeLessThan(1000);
     expect(second).toEqual(first);
     expect(first).toEqual({ items: [{ id: 'rain', title: 'hello text / rain / - / -' }] });
@@ -460,12 +460,12 @@ export default {
     const p = await searcher('cached', { cachePolicy: { fetch: 60 } });
     const path = fresh();
     const url = `${server.url}${path}`;
-    await p.call('search', { url, query: 'rain', cursor: 'c2' });
-    await p.call('search', { cursor: 'c2', query: 'rain', url });
+    await p.call('searchPage', { url, query: 'rain', cursor: 'c2' });
+    await p.call('searchPage', { cursor: 'c2', query: 'rain', url });
     expect(hits(path)).toBe(1);
-    const other = (await p.call('search', { url, query: 'wind', cursor: 'c2' })) as { items: { title: string }[] };
+    const other = (await p.call('searchPage', { url, query: 'wind', cursor: 'c2' })) as { items: { title: string }[] };
     expect(other.items[0].title).toBe('hello text / wind / c2 / -');
-    await p.call('search', { url, query: 'rain', cursor: 'c3' });
+    await p.call('searchPage', { url, query: 'rain', cursor: 'c3' });
     expect(hits(path)).toBe(3);
   });
 
@@ -484,16 +484,16 @@ export default {
     config.cache.ttlSec = 60;
     const p = await searcher('uncached', { cachePolicy: { fetch: 0 } });
     const path = fresh();
-    await p.call('search', { url: `${server.url}${path}`, query: 'rain' });
-    await p.call('search', { url: `${server.url}${path}`, query: 'rain' });
+    await p.call('searchPage', { url: `${server.url}${path}`, query: 'rain' });
+    await p.call('searchPage', { url: `${server.url}${path}`, query: 'rain' });
     expect(hits(path)).toBe(2);
   });
 
   it('takes the shortest of the fetch and browse policies: browse 0 means no caching', async () => {
     const p = await searcher('shortest', { cachePolicy: { fetch: 60, browse: 0 } });
     const path = fresh();
-    await p.call('search', { url: `${server.url}${path}`, query: 'rain' });
-    await p.call('search', { url: `${server.url}${path}`, query: 'rain' });
+    await p.call('searchPage', { url: `${server.url}${path}`, query: 'rain' });
+    await p.call('searchPage', { url: `${server.url}${path}`, query: 'rain' });
     expect(hits(path)).toBe(2);
   });
 
@@ -501,24 +501,24 @@ export default {
     config.cache.ttlSec = 60;
     const p = await searcher('default-ttl');
     const path = fresh();
-    await p.call('search', { url: `${server.url}${path}`, query: 'rain' });
-    await p.call('search', { url: `${server.url}${path}`, query: 'rain' });
+    await p.call('searchPage', { url: `${server.url}${path}`, query: 'rain' });
+    await p.call('searchPage', { url: `${server.url}${path}`, query: 'rain' });
     expect(hits(path)).toBe(1);
   });
 
   it('caches nothing with no cachePolicy and the default TTL at 0', async () => {
     const p = await searcher('off');
     const path = fresh();
-    await p.call('search', { url: `${server.url}${path}`, query: 'rain' });
-    await p.call('search', { url: `${server.url}${path}`, query: 'rain' });
+    await p.call('searchPage', { url: `${server.url}${path}`, query: 'rain' });
+    await p.call('searchPage', { url: `${server.url}${path}`, query: 'rain' });
     expect(hits(path)).toBe(2);
   });
 
   it('does not keep a search that throws: the next call runs again', async () => {
     const p = await searcher('cached', { cachePolicy: { fetch: 60 } });
     const path = fresh();
-    await expect(p.call('search', { url: `${server.url}${path}`, query: 'boom' })).rejects.toThrow('search failed');
-    await expect(p.call('search', { url: `${server.url}${path}`, query: 'boom' })).rejects.toThrow('search failed');
+    await expect(p.call('searchPage', { url: `${server.url}${path}`, query: 'boom' })).rejects.toThrow('search failed');
+    await expect(p.call('searchPage', { url: `${server.url}${path}`, query: 'boom' })).rejects.toThrow('search failed');
     expect(hits(path)).toBe(2);
   });
 
@@ -527,13 +527,13 @@ export default {
     const path = fresh();
     const args = { url: `${server.url}${path}`, query: 'rain' };
     setPluginEnv('env-keyed', { K: 'one' });
-    expect(((await p.call('search', args)) as { items: { title: string }[] }).items[0].title).toMatch(/ one$/);
+    expect(((await p.call('searchPage', args)) as { items: { title: string }[] }).items[0].title).toMatch(/ one$/);
     setPluginEnv('env-keyed', { K: 'two' });
-    expect(((await p.call('search', args)) as { items: { title: string }[] }).items[0].title).toMatch(/ two$/);
+    expect(((await p.call('searchPage', args)) as { items: { title: string }[] }).items[0].title).toMatch(/ two$/);
     expect(hits(path)).toBe(2);
     // Back to the first variables: their entry is still there.
     setPluginEnv('env-keyed', { K: 'one' });
-    expect(((await p.call('search', args)) as { items: { title: string }[] }).items[0].title).toMatch(/ one$/);
+    expect(((await p.call('searchPage', args)) as { items: { title: string }[] }).items[0].title).toMatch(/ one$/);
     expect(hits(path)).toBe(2);
     setPluginEnv('env-keyed', {});
   });
@@ -543,8 +543,8 @@ export default {
     writePlugin(dir, 'two', { code: SEARCHER, manifest: manifest({ cachePolicy: { fetch: 60 } }) });
     await loadPlugins();
     const path = fresh();
-    await loadedPlugin('one')!.call('search', { url: `${server.url}${path}`, query: 'rain' });
-    await loadedPlugin('two')!.call('search', { url: `${server.url}${path}`, query: 'rain' });
+    await loadedPlugin('one')!.call('searchPage', { url: `${server.url}${path}`, query: 'rain' });
+    await loadedPlugin('two')!.call('searchPage', { url: `${server.url}${path}`, query: 'rain' });
     expect(hits(path)).toBe(2);
   });
 

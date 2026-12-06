@@ -40,11 +40,11 @@ to it (`available`, `added`, or `owner`). `PUT` and `DELETE` on `/api/library/so
 ## Downloaders
 
 The `/api/downloaders` routes go through the **plugin system** (see [`plugins.md`](plugins.md)):
-list the loaded plugins with what they offer and the functions they export, then per plugin its
-latest entries, a search, its albums, one album with its tracks, one track's details, a track's
-preview (streamed, with `Range` passed on), a cover for a plugin that serves its own, and a
-download. Listings are paged by an opaque cursor the plugin chooses. Album and track ids are the
-plugin's own and come back as they were given.
+list the loaded plugins with what they offer and the functions they export, then per plugin the
+pages it declares (each listed, and searched within), one album with its tracks, one track's
+details, a track's preview (streamed, with `Range` passed on), a cover for a plugin that serves
+its own, and a download. Listings are paged by an opaque cursor the plugin chooses. Album and
+track ids are the plugin's own and come back as they were given.
 
 A download saves the track as a new sound of the caller, exactly like an upload of theirs, with
 the details and cover the source gives. A plugin failure, timeout or provider error is answered as
@@ -54,8 +54,8 @@ Administrators list every plugin folder (loaded or not, with the reason), set a 
 variables, and reload the plugins folder without restarting the server.
 
 **Local folders** are listed among the downloaders as sources of kind `local`, and answer the same
-routes (latest, albums, album, search, track, preview, save) from the server's index of the folder
-instead of a plugin. Saving a track creates a linked sound rather than an upload. A linked sound
+routes (pages, album, track, preview, save) from the server's index of the folder instead of a
+plugin. Saving a track creates a linked sound rather than an upload. A linked sound
 whose file is gone is marked unavailable, and its audio answers `file_missing`. Administrators
 add (an existing absolute folder, once), edit (name, description, picture; never the path),
 remove and rescan local folders, and browse the server's folders to pick one. Scans run in the

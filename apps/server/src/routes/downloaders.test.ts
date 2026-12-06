@@ -23,10 +23,10 @@ let PNG: Buffer;
 const fullPlugin = (S: string) => String.raw`
 const S = ${JSON.stringify(S)};
 export default {
-  latest(ctx, { cursor }) {
+  listPage(ctx, { page, cursor }) {
     return {
       items: [
-        { id: 't1', title: 'Track one', kind: 'track', description: 'cursor=' + (cursor ?? 'none'), extra: 'dropped', durationSec: 12.5, coverUrl: S + '/cover.png' },
+        { id: 't1', title: 'Track one', kind: 'track', description: 'page=' + page + ' cursor=' + (cursor ?? 'none'), extra: 'dropped', durationSec: 12.5, coverUrl: S + '/cover.png' },
         { id: 7, title: 'Numeric id', year: 1999, durationSec: -3, trackCount: 'x' },
         { title: 'No id' },
         { id: 'no-title' },
@@ -38,8 +38,9 @@ export default {
       nextCursor: cursor ? undefined : 'page-2',
     };
   },
-  search(ctx, { query, cursor }) {
+  searchPage(ctx, { page, query, cursor }) {
     if (query === 'boom') throw new Error('search exploded');
+    if (query === 'empty') return [];
     if (query === 'sizes') {
       return [
         { id: 'a', title: 'Floored', sizeBytes: 1405092.9, durationSec: 205 },
@@ -50,13 +51,7 @@ export default {
         { id: 'f', title: 'Zero', sizeBytes: 0 },
       ];
     }
-    return [{ id: 's1', title: 'Found ' + query, description: 'cursor=' + (cursor ?? 'none') }];
-  },
-  listAlbums(ctx, { query, cursor }) {
-    return {
-      items: [{ id: 'al1', title: 'Album one', kind: 'track', description: 'query=' + (query ?? 'none') + ' cursor=' + (cursor ?? 'none') }],
-      nextCursor: 'albums-2',
-    };
+    return [{ id: 's1', title: 'Found ' + query, description: 'page=' + page + ' cursor=' + (cursor ?? 'none') }];
   },
   getAlbum(ctx, { albumId, cursor }) {
     if (albumId === 'throw') throw new Error('album exploded');
@@ -114,12 +109,29 @@ export default {
 const basicPlugin = (S: string) => String.raw`
 const S = ${JSON.stringify(S)};
 export default {
-  latest() { return []; },
   download(ctx, { trackId }) {
     if (trackId === 'named') return { url: S + '/files/Rain_on_roof.wav' };
     if (trackId === 'garbage') return { url: S + '/garbage.bin' };
     if (trackId === 'bytes') return ctx.fetch(S + '/audio.wav');
     return { url: S + '/audio.wav' };
+  },
+};
+`;
+
+/** A plugin with the `pages` feature: `listPage` and `searchPage` echo their args back. */
+const pagedPlugin = String.raw`
+export default {
+  listPage(ctx, { page, cursor }) {
+    return {
+      items: [
+        { id: 'p1', title: 'Page item', description: 'page=' + page + ' cursor=' + (cursor ?? 'none'), extra: 'dropped' },
+        { title: 'No id' },
+      ],
+      nextCursor: cursor ? undefined : 'paged-2',
+    };
+  },
+  searchPage(ctx, { page, query, cursor }) {
+    return [{ id: 'ps1', title: 'Found ' + query, description: 'page=' + page + ' cursor=' + (cursor ?? 'none') }];
   },
 };
 `;
@@ -154,11 +166,32 @@ beforeAll(async () => {
       version: '2.1.0',
       developer: 'Fixture Dev',
       source: 'https://example.com/full',
-      features: ['latest', 'search', 'albums', 'preview', 'download'],
+      features: ['pages', 'preview', 'download'],
+      pages: [{ id: 'all', name: { en: 'All' } }],
       needs: ['fetch'],
     }),
   });
   writePlugin(pluginsDir, 'basic', { code: basicPlugin(server.url), manifest: manifest({ name: 'Basic' }) });
+  writePlugin(pluginsDir, 'paged', {
+    code: pagedPlugin,
+    manifest: manifest({
+      name: 'Paged Fixture',
+      features: ['pages'],
+      pages: [
+        {
+          id: 'field-recordings',
+          name: { en: 'Field recordings', fr: 'Enregistrements de terrain' },
+          description: { en: 'Clips captured outside' },
+          illustration: { type: 'icon', iconId: 'lucide:music', svg: '<svg>…</svg>' },
+        },
+      ],
+      envFields: [
+        { name: 'API_KEY', type: 'password', description: { en: 'The source key' }, required: true },
+        { name: 'REGION', description: { en: 'The region to read' }, required: false },
+      ],
+      trackLicenses: ['CC0 1.0', 'CC BY 4.0'],
+    }),
+  });
   writePlugin(pluginsDir, 'broken', { manifest: null });
   config.pluginCallTimeoutMs = 5000;
   config.pluginRequestTimeoutMs = 5000;
@@ -187,8 +220,8 @@ describe('GET /api/downloaders', () => {
   it('lists the loaded plugins only, with what they offer and the functions they export', async () => {
     const res = await get('/api/downloaders');
     expect(res.statusCode, res.body).toBe(200);
-    const list = res.json().downloaders as { id: string; functions: string[] }[];
-    expect(list.map((d) => d.id)).toEqual(['basic', 'full']);
+    const list = res.json().downloaders as { id: string; functions: string[]; pages: unknown[] }[];
+    expect(list.map((d) => d.id)).toEqual(['basic', 'full', 'paged']);
     const full = list.find((d) => d.id === 'full')!;
     expect(full).toEqual({
       id: 'full',
@@ -201,21 +234,40 @@ describe('GET /api/downloaders', () => {
       description: {},
       guide: {},
       cachePolicy: {},
-      features: ['latest', 'search', 'albums', 'preview', 'download'],
+      features: ['pages', 'preview', 'download'],
       functions: expect.any(Array),
+      pages: [{ id: 'all', name: { en: 'All' }, features: [], metadataFields: [] }],
+      trackLicenses: [],
     });
     expect([...full.functions].sort()).toEqual(
-      ['cover', 'download', 'getAlbum', 'getTrack', 'latest', 'listAlbums', 'preview', 'search'].sort(),
+      ['cover', 'download', 'getAlbum', 'getTrack', 'listPage', 'searchPage', 'preview'].sort(),
     );
     const basic = list.find((d) => d.id === 'basic')!;
-    expect(basic).toMatchObject({ name: 'Basic', source: null, features: [] });
-    expect([...basic.functions].sort()).toEqual(['download', 'latest']);
+    expect(basic).toMatchObject({ name: 'Basic', source: null, features: [], pages: [], trackLicenses: [] });
+    expect([...basic.functions].sort()).toEqual(['download']);
+    const paged = list.find((d) => d.id === 'paged')!;
+    expect(paged).toMatchObject({
+      name: 'Paged Fixture',
+      features: ['pages'],
+      trackLicenses: ['CC0 1.0', 'CC BY 4.0'],
+    });
+    expect(paged.pages).toEqual([
+      {
+        id: 'field-recordings',
+        name: { en: 'Field recordings', fr: 'Enregistrements de terrain' },
+        description: { en: 'Clips captured outside' },
+        features: [],
+        metadataFields: [],
+        illustration: { type: 'icon', iconId: 'lucide:music', svg: '<svg>…</svg>' },
+      },
+    ]);
+    expect([...paged.functions].sort()).toEqual(['listPage', 'searchPage']);
   });
 });
 
 describe('listings', () => {
-  it('answers a page of latest entries, tidied, with the next cursor', async () => {
-    const res = await get('/api/downloaders/full/latest');
+  it('answers a page of one source page, tidied, with the next cursor', async () => {
+    const res = await get('/api/downloaders/full/pages/all');
     expect(res.statusCode, res.body).toBe(200);
     const page = res.json();
     expect(page.nextCursor).toBe('page-2');
@@ -224,7 +276,7 @@ describe('listings', () => {
         id: 't1',
         kind: 'track',
         title: 'Track one',
-        description: 'cursor=none',
+        description: 'page=all cursor=none',
         durationSec: 12.5,
         coverUrl: `${server.url}/cover.png`,
       },
@@ -234,24 +286,24 @@ describe('listings', () => {
   });
 
   it('hands the cursor to the plugin as it was given', async () => {
-    const res = await get(`/api/downloaders/full/latest?cursor=${encodeURIComponent('page 2/é&x=1')}`);
+    const res = await get(`/api/downloaders/full/pages/all?cursor=${encodeURIComponent('page 2/é&x=1')}`);
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.json().items[0].description).toBe('cursor=page 2/é&x=1');
+    expect(res.json().items[0].description).toBe('page=all cursor=page 2/é&x=1');
     expect(res.json().nextCursor).toBeUndefined();
   });
 
   it('accepts a bare array as a page without a next one', async () => {
-    const res = await get('/api/downloaders/full/search?q=rain&cursor=c9');
+    const res = await get('/api/downloaders/full/pages/all/search?q=rain&cursor=c9');
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json()).toEqual({
-      items: [{ id: 's1', kind: 'track', title: 'Found rain', description: 'cursor=c9' }],
+      items: [{ id: 's1', kind: 'track', title: 'Found rain', description: 'page=all cursor=c9' }],
     });
-    const empty = await get('/api/downloaders/basic/latest');
+    const empty = await get('/api/downloaders/full/pages/all/search?q=empty');
     expect(empty.json()).toEqual({ items: [] });
   });
 
   it('passes sizeBytes through, floored, and drops one that is negative, not finite or not a number', async () => {
-    const res = await get('/api/downloaders/full/search?q=sizes');
+    const res = await get('/api/downloaders/full/pages/all/search?q=sizes');
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json().items).toEqual([
       { id: 'a', kind: 'track', title: 'Floored', sizeBytes: 1405092, durationSec: 205 },
@@ -265,39 +317,73 @@ describe('listings', () => {
     expect(track.json()).toEqual({ id: 'sized', kind: 'track', title: 'Sized', sizeBytes: 2048, durationSec: 999 });
   });
 
-  it('requires a query to search', async () => {
-    expectError(await get('/api/downloaders/full/search'), 400, 'validation');
-    expectError(await get('/api/downloaders/full/search?q=%20%20'), 400, 'validation');
-  });
-
-  it('lists albums as albums, with the query and cursor forwarded', async () => {
-    const res = await get('/api/downloaders/full/albums?q=forest&cursor=k1');
-    expect(res.statusCode, res.body).toBe(200);
-    expect(res.json()).toEqual({
-      items: [{ id: 'al1', kind: 'album', title: 'Album one', description: 'query=forest cursor=k1' }],
-      nextCursor: 'albums-2',
-    });
-    expect((await get('/api/downloaders/full/albums')).json().items[0].description).toBe(
-      'query=none cursor=none',
-    );
+  it('requires a query to search within a page', async () => {
+    expectError(await get('/api/downloaders/full/pages/all/search'), 400, 'validation');
+    expectError(await get('/api/downloaders/full/pages/all/search?q=%20%20'), 400, 'validation');
   });
 
   it('answers 404 for an unknown or failed plugin, and for a function it lacks', async () => {
-    expectError(await get('/api/downloaders/nope/latest'), 404, 'not_found');
-    expectError(await get('/api/downloaders/broken/latest'), 404, 'not_found');
-    expectError(await get('/api/downloaders/basic/search?q=x'), 404, 'not_found');
-    expectError(await get('/api/downloaders/basic/albums'), 404, 'not_found');
+    expectError(await get('/api/downloaders/nope/pages/all'), 404, 'not_found');
+    expectError(await get('/api/downloaders/broken/pages/all'), 404, 'not_found');
+    expectError(await get('/api/downloaders/basic/pages/all/search?q=x'), 404, 'not_found');
     expectError(await get('/api/downloaders/basic/albums/a1'), 404, 'not_found');
     expectError(await get('/api/downloaders/basic/tracks/t1'), 404, 'not_found');
     expectError(await get('/api/downloaders/basic/tracks/t1/preview'), 404, 'not_found');
   });
 
   it('answers provider_error when the plugin throws', async () => {
-    const res = await get('/api/downloaders/full/search?q=boom');
+    const res = await get('/api/downloaders/full/pages/all/search?q=boom');
     expectError(res, 502, 'provider_error');
     expect(res.json().error.message).toBe('search exploded');
     expectError(await get('/api/downloaders/full/albums/throw'), 502, 'provider_error');
     expectError(await get('/api/downloaders/full/tracks/boom'), 502, 'provider_error');
+  });
+});
+
+describe('source pages', () => {
+
+  it('lists one page of a source, tidied, forwarding the page and the cursor to listPage', async () => {
+
+    const res = await get('/api/downloaders/paged/pages/field-recordings');
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toEqual({
+      items: [
+        { id: 'p1', kind: 'track', title: 'Page item', description: 'page=field-recordings cursor=none' },
+      ],
+      nextCursor: 'paged-2',
+    });
+
+    const more = await get('/api/downloaders/paged/pages/field-recordings?cursor=paged-2');
+    expect(more.statusCode, more.body).toBe(200);
+    expect(more.json().items[0].description).toBe('page=field-recordings cursor=paged-2');
+    expect(more.json().nextCursor).toBeUndefined();
+  });
+
+  it('searches within one page, requiring a query and forwarding page, query and cursor to searchPage', async () => {
+
+    expectError(await get('/api/downloaders/paged/pages/field-recordings/search'), 400, 'validation');
+    expectError(await get('/api/downloaders/paged/pages/field-recordings/search?q=%20%20'), 400, 'validation');
+
+    const res = await get('/api/downloaders/paged/pages/field-recordings/search?q=wind&cursor=c1');
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toEqual({
+      items: [{ id: 'ps1', kind: 'track', title: 'Found wind', description: 'page=field-recordings cursor=c1' }],
+    });
+  });
+
+  it('answers 404 for a page the manifest does not declare', async () => {
+
+    expectError(await get('/api/downloaders/paged/pages/nope'), 404, 'not_found');
+    expectError(await get('/api/downloaders/paged/pages/nope/search?q=x'), 404, 'not_found');
+  });
+
+  it('answers 404 when the plugin does not export listPage or searchPage', async () => {
+
+    expectError(await get('/api/downloaders/full/pages/field-recordings'), 404, 'not_found');
+    expectError(await get('/api/downloaders/full/pages/field-recordings/search?q=x'), 404, 'not_found');
+    expectError(await get('/api/downloaders/basic/pages/field-recordings'), 404, 'not_found');
+    expectError(await get('/api/downloaders/basic/pages/field-recordings/search?q=x'), 404, 'not_found');
+    expectError(await get('/api/downloaders/nope/pages/field-recordings'), 404, 'not_found');
   });
 });
 
@@ -718,7 +804,7 @@ describe('admin plugins', () => {
     const res = await call(app, admin, 'GET', '/api/admin/plugins');
     expect(res.statusCode, res.body).toBe(200);
     const plugins = res.json().plugins as { id: string; functions: string[] }[];
-    expect(plugins.map((p) => p.id)).toEqual(['basic', 'broken', 'full']);
+    expect(plugins.map((p) => p.id)).toEqual(['basic', 'broken', 'full', 'paged']);
     expect(plugins.find((p) => p.id === 'broken')).toEqual({
       id: 'broken',
       folder: 'broken',
@@ -736,6 +822,11 @@ describe('admin plugins', () => {
       features: [],
       needs: [],
       functions: [],
+      pages: [],
+      trackLicenses: [],
+      envFields: [],
+      enabled: true,
+      ready: true,
       env: {},
     });
     expect(plugins.find((p) => p.id === 'full')).toMatchObject({
@@ -750,6 +841,39 @@ describe('admin plugins', () => {
       env: {},
     });
     expect(plugins.find((p) => p.id === 'full')!.functions).toContain('download');
+    expect(plugins.find((p) => p.id === 'full')).toMatchObject({
+      trackLicenses: [],
+      envFields: [],
+      enabled: true,
+      ready: true,
+    });
+    // API_KEY is required and unset: the plugin is enabled but not ready.
+    expect(plugins.find((p) => p.id === 'paged')).toMatchObject({
+      folder: 'paged',
+      status: 'loaded',
+      error: null,
+      name: 'Paged Fixture',
+      features: ['pages'],
+      functions: ['listPage', 'searchPage'],
+      pages: [
+        {
+          id: 'field-recordings',
+          name: { en: 'Field recordings', fr: 'Enregistrements de terrain' },
+          description: { en: 'Clips captured outside' },
+          features: [],
+          metadataFields: [],
+          illustration: { type: 'icon', iconId: 'lucide:music', svg: '<svg>…</svg>' },
+        },
+      ],
+      trackLicenses: ['CC0 1.0', 'CC BY 4.0'],
+      envFields: [
+        { name: 'API_KEY', type: 'password', description: { en: 'The source key' }, required: true },
+        { name: 'REGION', type: 'text', description: { en: 'The region to read' }, required: false },
+      ],
+      enabled: true,
+      ready: false,
+      env: {},
+    });
   });
 
   it('saves the variables of a plugin, validated, and lists them', async () => {
@@ -788,11 +912,70 @@ describe('admin plugins', () => {
     const res = await call(app, admin, 'POST', '/api/admin/plugins/reload');
     expect(res.statusCode, res.body).toBe(200);
     const plugins = res.json().plugins as { id: string; status: string }[];
-    expect(plugins.map((p) => p.id)).toEqual(['basic', 'broken', 'full', 'late']);
+    expect(plugins.map((p) => p.id)).toEqual(['basic', 'broken', 'full', 'late', 'paged']);
     expect(plugins.find((p) => p.id === 'late')!.status).toBe('loaded');
     const listed = (await get('/api/downloaders')).json().downloaders as { id: string }[];
-    expect(listed.map((d) => d.id)).toEqual(['basic', 'full', 'late']);
+    expect(listed.map((d) => d.id)).toEqual(['basic', 'full', 'late', 'paged']);
     // The reloaded plugins still answer.
-    expect((await get('/api/downloaders/full/latest')).statusCode).toBe(200);
+    expect((await get('/api/downloaders/full/pages/all')).statusCode).toBe(200);
+  });
+
+  const setEnabled = (id: string, enabled: unknown, caller: TestUser = admin) =>
+    call(app, caller, 'PUT', `/api/admin/plugins/${id}/enabled`, { enabled });
+
+  const adminPlugins = async () =>
+    (await call(app, admin, 'GET', '/api/admin/plugins')).json().plugins as {
+      id: string;
+      enabled: boolean;
+      ready: boolean;
+    }[];
+
+  it('requires admin, an existing plugin and a boolean body to toggle enabled', async () => {
+    expectError(await setEnabled('paged', false, user), 403, 'forbidden');
+    expectError(await setEnabled('paged', 'yes'), 400, 'validation');
+    expectError(await setEnabled('paged', {}), 400, 'validation');
+    expectError(await setEnabled('nope', false), 404, 'not_found');
+  });
+
+  it('a disabled plugin is not listed and 404s its routes; enabling restores both', async () => {
+    expect((await setEnabled('paged', false)).statusCode).toBe(204);
+
+    const listed = (await get('/api/downloaders')).json().downloaders as { id: string }[];
+    expect(listed.map((d) => d.id)).not.toContain('paged');
+    expect(listed.map((d) => d.id)).toContain('full');
+    expectError(await get('/api/downloaders/paged/pages/field-recordings'), 404, 'not_found');
+    expectError(await get('/api/downloaders/paged/pages/field-recordings/search?q=x'), 404, 'not_found');
+    // Other plugins are unaffected while one is disabled.
+    expect((await get('/api/downloaders/full/pages/all')).statusCode).toBe(200);
+    // The admin list still shows it, as disabled.
+    expect((await adminPlugins()).find((p) => p.id === 'paged')!.enabled).toBe(false);
+
+    expect((await setEnabled('paged', true)).statusCode).toBe(204);
+    const again = (await get('/api/downloaders')).json().downloaders as { id: string }[];
+    expect(again.map((d) => d.id)).toContain('paged');
+    expect((await get('/api/downloaders/paged/pages/field-recordings')).statusCode).toBe(200);
+    expect((await adminPlugins()).find((p) => p.id === 'paged')!.enabled).toBe(true);
+  });
+
+  it('is ready only when every required variable is set', async () => {
+    // API_KEY is required and unset.
+    expect((await adminPlugins()).find((p) => p.id === 'paged')!.ready).toBe(false);
+
+    expect(
+      (await call(app, admin, 'PUT', '/api/admin/plugins/paged/env', { env: { API_KEY: 'k-1' } })).statusCode,
+    ).toBe(204);
+    expect((await adminPlugins()).find((p) => p.id === 'paged')!.ready).toBe(true);
+
+    // A blank value does not count.
+    expect(
+      (await call(app, admin, 'PUT', '/api/admin/plugins/paged/env', { env: { API_KEY: '   ' } })).statusCode,
+    ).toBe(204);
+    expect((await adminPlugins()).find((p) => p.id === 'paged')!.ready).toBe(false);
+
+    // A plugin declaring no required variable is ready with an empty env.
+    expect((await adminPlugins()).find((p) => p.id === 'full')!.ready).toBe(true);
+
+    // Leave it set for the tests after this one.
+    await call(app, admin, 'PUT', '/api/admin/plugins/paged/env', { env: { API_KEY: 'k-1' } });
   });
 });

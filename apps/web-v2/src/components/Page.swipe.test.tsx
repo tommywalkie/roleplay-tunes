@@ -19,6 +19,7 @@ const originalInnerWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth')
 let now = 1_000;
 
 beforeEach(() => {
+  sessionStorage.clear();
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 400 });
   now = 1_000;
   vi.spyOn(Date, 'now').mockImplementation(() => now);

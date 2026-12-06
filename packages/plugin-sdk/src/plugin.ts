@@ -95,9 +95,10 @@ type Answer<T> = T | Promise<T>;
 
 /** Every function a plugin may export, with its arguments and its answer. */
 export interface PluginFunctions {
-  latest(ctx: PluginContext, args: { cursor?: string }): Answer<Page>;
-  search(ctx: PluginContext, args: { query: string; cursor?: string }): Answer<Page>;
-  listAlbums(ctx: PluginContext, args: { query?: string; cursor?: string }): Answer<Page>;
+  /** One page of a source page (manifest `pages`): `page` is one of its ids. */
+  listPage(ctx: PluginContext, args: { page: string; cursor?: string }): Answer<Page>;
+  /** Search within one source page: `page` is one of the manifest's page ids. */
+  searchPage(ctx: PluginContext, args: { page: string; query: string; cursor?: string }): Answer<Page>;
   getAlbum(ctx: PluginContext, args: { albumId: string; cursor?: string }): Answer<AlbumAnswer>;
   getTrack(ctx: PluginContext, args: { trackId: string }): Answer<Entry>;
   preview(ctx: PluginContext, args: { trackId: string }): Answer<Source>;
@@ -111,9 +112,8 @@ export type Plugin = Partial<PluginFunctions>;
 
 /** The names of every function a plugin may export. */
 export const PLUGIN_FUNCTIONS = [
-  'latest',
-  'search',
-  'listAlbums',
+  'listPage',
+  'searchPage',
   'getAlbum',
   'getTrack',
   'preview',
@@ -123,9 +123,8 @@ export const PLUGIN_FUNCTIONS = [
 
 /** The functions that answer entries (cacheable data), as opposed to audio or image sources. */
 export const DATA_FUNCTIONS = [
-  'latest',
-  'search',
-  'listAlbums',
+  'listPage',
+  'searchPage',
   'getAlbum',
   'getTrack',
 ] as const satisfies readonly (keyof PluginFunctions)[];

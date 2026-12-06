@@ -79,6 +79,7 @@ const onPage2 = () => {
 };
 
 beforeEach(() => {
+  sessionStorage.clear();
   vi.useFakeTimers();
 });
 

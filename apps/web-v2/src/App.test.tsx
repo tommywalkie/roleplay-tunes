@@ -212,8 +212,8 @@ describe('App', () => {
     const user = renderApp('/discover');
 
     const sources = await screen.findByRole('list', { name: 'Sources' });
-    expect(within(sources).getAllByRole('listitem')[0]).toHaveTextContent('Public library');
-    await user.click(screen.getByRole('button', { name: 'Browse Public library' }));
+    expect(within(sources).getAllByRole('link')[0]).toHaveTextContent('Public library');
+    await user.click(screen.getByRole('link', { name: 'Public library' }));
     expect(await screen.findByRole('heading', { name: 'Public library' })).toBeInTheDocument();
     // The page under Discover names it above its title, and leads back to it.
     expect(screen.getByRole('link', { name: 'Back to Discover' })).toHaveAttribute('href', '/discover');

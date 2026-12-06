@@ -66,8 +66,8 @@ async function addSource(path: string, name = 'Server music'): Promise<AdminLoca
 
 const titles = (items: DownloaderItem[]) => items.map((i) => i.title);
 
-async function latest(id: string): Promise<DownloaderItem[]> {
-  const res = await call(app, user, 'GET', `/api/downloaders/${id}/latest`);
+async function files(id: string): Promise<DownloaderItem[]> {
+  const res = await call(app, user, 'GET', `/api/downloaders/${id}/pages/files`);
   expect(res.statusCode, res.body).toBe(200);
   return res.json().items;
 }
@@ -123,18 +123,22 @@ describe('local folders', () => {
       kind: 'local',
       name: 'Server music',
       description: { en: 'The tavern collection' },
-      features: ['latest', 'albums', 'search'],
+      features: ['pages', 'metadata', 'preview', 'download', 'duration', 'size'],
+      pages: [
+        { id: 'files', name: { en: 'Files', fr: 'Fichiers' } },
+        { id: 'albums', name: { en: 'Albums', fr: 'Albums' } },
+      ],
     });
 
     // Unreadable, hidden and non-audio files are left out; an untagged file is named after itself.
-    expect(titles(await latest(source.id)).sort()).toEqual(
+    expect(titles(await files(source.id)).sort()).toEqual(
       ['Common Room', 'Lone Wind', 'Night rain', 'Tavern Night'].sort(),
     );
   });
 
   it('makes albums of the album tags only, in track order, with one shared cover', async () => {
     const source = await addSource(await musicFolder());
-    const albums = (await call(app, user, 'GET', `/api/downloaders/${source.id}/albums`)).json().items;
+    const albums = (await call(app, user, 'GET', `/api/downloaders/${source.id}/pages/albums`)).json().items;
     expect(albums).toHaveLength(1);
     expect(albums[0]).toMatchObject({ kind: 'album', title: 'Inns of the Realm', trackCount: 2, artists: 'The Bards' });
     expect(albums[0].coverUrl).toMatch(/^\/api\/local\/covers\/[a-f0-9]{32}$/);
@@ -153,7 +157,7 @@ describe('local folders', () => {
   it('searches titles, artists and albums', async () => {
     const source = await addSource(await musicFolder());
     const search = async (q: string) =>
-      titles((await call(app, user, 'GET', `/api/downloaders/${source.id}/search?q=${q}`)).json().items);
+      titles((await call(app, user, 'GET', `/api/downloaders/${source.id}/pages/files/search?q=${q}`)).json().items);
     expect(await search('gale')).toEqual(['Lone Wind']);
     expect((await search('realm')).sort()).toEqual(['Common Room', 'Tavern Night']);
     expect(await search('%')).toEqual([]);
@@ -161,7 +165,7 @@ describe('local folders', () => {
 
   it('saves a track as a linked sound: no copy, no storage used, one cover per user', async () => {
     const source = await addSource(await musicFolder());
-    const tracks = await latest(source.id);
+    const tracks = await files(source.id);
     const tavern = tracks.find((t) => t.title === 'Tavern Night')!;
     const common = tracks.find((t) => t.title === 'Common Room')!;
 
@@ -195,7 +199,7 @@ describe('local folders', () => {
   it('reads again only the files that changed, and keeps when each was found', async () => {
     const root = await musicFolder();
     const source = await addSource(root);
-    const before = await latest(source.id);
+    const before = await files(source.id);
 
     // Same size and date: a rescan trusts the index and does not read the file again.
     const single = join(root, 'single.wav');
@@ -214,7 +218,7 @@ describe('local folders', () => {
 
     expect((await call(app, admin, 'POST', `/api/admin/local-sources/${source.id}/rescan`)).statusCode).toBe(202);
     await settleScans();
-    const after = await latest(source.id);
+    const after = await files(source.id);
     expect(titles(after).sort()).toEqual(['Fresh', 'Lone Wind', 'Storm', 'Tavern Night'].sort());
     // Latest shows the new file first; a file read again keeps the date it was found.
     expect(after[0]!.title).toBe('Fresh');
@@ -225,7 +229,7 @@ describe('local folders', () => {
   it('shows a sound whose file was deleted as unavailable, and answers file_missing', async () => {
     const root = await musicFolder();
     const source = await addSource(root);
-    const single = (await latest(source.id)).find((t) => t.title === 'Lone Wind')!;
+    const single = (await files(source.id)).find((t) => t.title === 'Lone Wind')!;
     const sound = await save(source.id, single.id);
 
     rmSync(join(root, 'single.wav'));
@@ -246,7 +250,7 @@ describe('local folders', () => {
   it('keeps saved sounds when the folder is removed, shown as unavailable', async () => {
     const root = await musicFolder();
     const source = await addSource(root);
-    const sound = await save(source.id, (await latest(source.id))[0]!.id);
+    const sound = await save(source.id, (await files(source.id))[0]!.id);
 
     expect((await call(app, admin, 'DELETE', `/api/admin/local-sources/${source.id}`)).statusCode).toBe(204);
     expect((await soundOf(sound.id)).unavailable).toBe(true);

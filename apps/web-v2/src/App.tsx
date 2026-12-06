@@ -15,7 +15,7 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { ScenePage } from './pages/ScenePage';
 import { ScenesPage } from './pages/ScenesPage';
 import { SettingsPage } from './pages/SettingsPage';
-import { SourceFeaturePage, SourcePage } from './pages/SourcePage';
+import { SourcePage, SourcePageBrowse } from './pages/SourcePage';
 
 /**
  * Signed out: the sign-in page. Signed in: the board, whatever the address.
@@ -64,13 +64,7 @@ export function App() {
           <Route path="/discover" element={<DiscoverPage />} />
           <Route path="/discover/public" element={<PublicSourcePage />} />
           <Route path="/discover/sources/:id" element={<SourcePage />} />
-          {(['latest', 'albums', 'search'] as const).map((feature) => (
-            <Route
-              key={feature}
-              path={`/discover/sources/:id/${feature}`}
-              element={<SourceFeaturePage feature={feature} />}
-            />
-          ))}
+          <Route path="/discover/sources/:id/pages/:page" element={<SourcePageBrowse />} />
           <Route path="/discover/sources/:id/albums/:albumId" element={<AlbumPage />} />
           <Route path="/categories" element={<CategoriesPage />} />
           <Route path="/profile" element={<ProfilePage me={user} />} />

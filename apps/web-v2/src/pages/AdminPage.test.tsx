@@ -106,9 +106,16 @@ const plugins: AdminPlugin[] = [
     description: {},
     guide: {},
     cachePolicy: {},
-    features: ['latest'],
+    features: ['pages'],
     needs: ['fetch'],
-    functions: ['latest', 'download'],
+    functions: ['listPage', 'searchPage', 'download'],
+    pages: [{ id: 'all', name: { en: 'All' }, features: [], metadataFields: [] }],
+    trackLicenses: ['CC0 1.0'],
+    envFields: [
+      { name: 'TOKEN', type: 'password', description: { en: 'API key' }, required: true },
+    ],
+    enabled: true,
+    ready: true,
     env: { TOKEN: 'abc' },
   },
   {
@@ -128,6 +135,35 @@ const plugins: AdminPlugin[] = [
     features: [],
     needs: [],
     functions: [],
+    pages: [],
+    trackLicenses: [],
+    envFields: [],
+    enabled: true,
+    ready: true,
+    env: {},
+  },
+  {
+    id: 'needs-key',
+    folder: 'needs-key',
+    status: 'loaded',
+    error: null,
+    name: 'Needs Key',
+    version: '0.1.0',
+    developer: 'Dev',
+    source: null,
+    icon: null,
+    repository: null,
+    description: {},
+    guide: {},
+    cachePolicy: {},
+    features: ['pages'],
+    needs: ['fetch'],
+    functions: ['listPage', 'searchPage'],
+    pages: [{ id: 'all', name: { en: 'All' }, features: [], metadataFields: [] }],
+    trackLicenses: [],
+    envFields: [{ name: 'API_KEY', type: 'password', description: { en: 'The source key' }, required: true }],
+    enabled: true,
+    ready: false,
     env: {},
   },
 ];
@@ -135,6 +171,7 @@ const plugins: AdminPlugin[] = [
 const routes = (): Record<string, () => Response> => ({
   '/api/admin/plugins': () => json(200, { plugins }),
   '/api/admin/plugins/archive/env': empty,
+  '/api/admin/plugins/archive/enabled': empty,
   '/api/admin/settings': () => json(200, { signupsOpen: false, defaults: makeMe().limits }),
   '/api/admin/usage': () =>
     json(200, {
@@ -526,46 +563,68 @@ describe('AdminPage plugins', () => {
     expect(await screen.findByText('No plugin folder found')).toBeInTheDocument();
   });
 
-  it('saves the variables with a PUT, dropping rows without a name', async () => {
+  it('saves a declared variable with a PUT, as a masked field marked required', async () => {
     const calls = stubFetch(routes());
     const user = renderAdmin();
     const archive = await pluginRow('Sound Archive');
-    const values = archive.getAllByRole('textbox', { name: 'Value' });
-    expect(archive.getAllByRole('textbox', { name: 'Name' })[0]).toHaveValue('TOKEN');
-    await user.clear(values[0]);
-    await user.type(values[0], 'changed');
 
-    await user.click(archive.getByRole('button', { name: 'Add a variable' }));
-    await user.click(archive.getByRole('button', { name: 'Add a variable' }));
-    const names = archive.getAllByRole('textbox', { name: 'Name' });
-    const allValues = archive.getAllByRole('textbox', { name: 'Value' });
-    expect(names).toHaveLength(3);
-    await user.type(names[1], '  REGION ');
-    await user.type(allValues[1], 'eu');
-    // The third row keeps an empty name: it is not sent.
-    await user.type(allValues[2], 'orphan value');
+    await user.click(archive.getByRole('button', { name: 'Variables' }));
+    // The declared field only: labelled with its name, marked required, described, masked.
+    const field = archive.getByLabelText(/TOKEN/);
+    expect(field).toHaveAttribute('type', 'password');
+    expect(field).toHaveValue('abc');
+    expect(archive.getByText('API key')).toBeInTheDocument();
+    expect(archive.getByText('*')).toBeInTheDocument();
 
+    await user.clear(field);
+    await user.type(field, 'changed');
     await user.click(archive.getByRole('button', { name: 'Save' }));
     await waitFor(() =>
       expect(calls).toContainEqual({
         url: '/api/admin/plugins/archive/env',
         method: 'PUT',
-        body: { env: { TOKEN: 'changed', REGION: 'eu' } },
+        body: { env: { TOKEN: 'changed' } },
       }),
     );
     expect(await archive.findByText('Saved')).toBeInTheDocument();
   });
 
-  it('removes a variable before saving', async () => {
+  it('hides the variables editor when the plugin declares no fields', async () => {
+    stubFetch(routes());
+    renderAdmin();
+    const broken = await pluginRow('broken-folder');
+    expect(broken.queryByRole('button', { name: 'Variables' })).not.toBeInTheDocument();
+    const archive = await pluginRow('Sound Archive');
+    expect(archive.getByRole('button', { name: 'Variables' })).toBeInTheDocument();
+  });
+
+  it('enables and disables a plugin with a PUT to its enabled setting', async () => {
     const calls = stubFetch(routes());
     const user = renderAdmin();
     const archive = await pluginRow('Sound Archive');
-    await user.click(archive.getByRole('button', { name: 'Remove TOKEN' }));
-    expect(archive.getByText('No variables')).toBeInTheDocument();
-    await user.click(archive.getByRole('button', { name: 'Save' }));
+    const toggle = archive.getByRole('radiogroup', { name: 'Enable or disable Sound Archive' });
+    expect(within(toggle).getByRole('radio', { name: 'Enabled' })).toBeChecked();
+    expect(within(toggle).getByRole('radio', { name: 'Disabled' })).not.toBeChecked();
+
+    await user.click(within(toggle).getByRole('radio', { name: 'Disabled' }));
     await waitFor(() =>
-      expect(calls).toContainEqual({ url: '/api/admin/plugins/archive/env', method: 'PUT', body: { env: {} } }),
+      expect(calls).toContainEqual({
+        url: '/api/admin/plugins/archive/enabled',
+        method: 'PUT',
+        body: { enabled: false },
+      }),
     );
+  });
+
+  it('marks every loaded plugin as ready or not', async () => {
+    stubFetch(routes());
+    renderAdmin();
+    const needsKey = await pluginRow('Needs Key');
+    expect(needsKey.getByText('Required variables missing')).toBeInTheDocument();
+    expect(needsKey.queryByText('Ready')).not.toBeInTheDocument();
+    const archive = await pluginRow('Sound Archive');
+    expect(archive.getByText('Ready')).toBeInTheDocument();
+    expect(archive.queryByText('Required variables missing')).not.toBeInTheDocument();
   });
 
   it('reloads the plugins with a POST and shows the fresh list', async () => {

@@ -3,7 +3,7 @@
  * administrator see the plugin folders, set their variables and reload them.
  *
  * The plugin host below knows no provider; this file only names the functions the app calls
- * (latest, search, listAlbums, getAlbum, getTrack, preview, download, cover), tidies what they
+ * (listPage, searchPage, getAlbum, getTrack, preview, download, cover), tidies what they
  * answer, and turns a download into an upload of the caller's.
  */
 import { existsSync } from 'node:fs';
@@ -29,17 +29,19 @@ import {
   anyPlugin,
   loadedPlugin,
   loadPlugins,
+  pluginEnabled,
   pluginEnv,
+  setPluginEnabled,
   setPluginEnv,
   type Plugin,
 } from '../plugins/host.js';
 import {
   forgetLocalFile,
   localAlbum,
-  localAlbums,
   localDownloaders,
-  localLatest,
-  localSearch,
+  localListPage,
+  localPage,
+  localSearchPage,
   localSource,
   localTrackOf,
   toLocalTrack,
@@ -166,6 +168,43 @@ const pageSchema = {
   },
 } as const;
 
+const envFieldSchemaJson = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    type: { type: 'string', enum: ['text', 'password'] },
+    description: { type: 'object', additionalProperties: { type: 'string' } },
+    placeholder: { type: 'object', additionalProperties: { type: 'string' } },
+    required: { type: 'boolean' },
+  },
+} as const;
+
+const pageInfoSchema = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    name: { type: 'object', additionalProperties: { type: 'string' } },
+    description: { type: 'object', additionalProperties: { type: 'string' } },
+    features: { type: 'array', items: { type: 'string' } },
+    metadataFields: { type: 'array', items: { type: 'string' } },
+    illustration: {
+      oneOf: [
+        { type: 'object', properties: { type: { const: 'none' } }, required: ['type'] },
+        {
+          type: 'object',
+          properties: { type: { const: 'icon' }, iconId: { type: 'string' }, svg: { type: 'string' } },
+          required: ['type', 'iconId', 'svg'],
+        },
+        {
+          type: 'object',
+          properties: { type: { const: 'image' }, url: { type: 'string' } },
+          required: ['type', 'url'],
+        },
+      ],
+    },
+  },
+} as const;
+
 const downloaderSchema = {
   type: 'object',
   properties: {
@@ -185,6 +224,8 @@ const downloaderSchema = {
     cachePolicy: { type: 'object', additionalProperties: { type: 'number' } },
     features: { type: 'array', items: { type: 'string' } },
     functions: { type: 'array', items: { type: 'string' } },
+    pages: { type: 'array', items: pageInfoSchema },
+    trackLicenses: { type: 'array', items: { type: 'string' } },
     kind: { type: 'string', enum: ['plugin', 'local'] },
     illustration: { type: 'object', additionalProperties: true },
   },
@@ -213,6 +254,11 @@ const adminPluginSchema = {
     features: { type: 'array', items: { type: 'string' } },
     needs: { type: 'array', items: { type: 'string' } },
     functions: { type: 'array', items: { type: 'string' } },
+    pages: { type: 'array', items: pageInfoSchema },
+    trackLicenses: { type: 'array', items: { type: 'string' } },
+    envFields: { type: 'array', items: envFieldSchemaJson },
+    enabled: { type: 'boolean' },
+    ready: { type: 'boolean' },
     env: { type: 'object', additionalProperties: { type: 'string' } },
   },
 } as const;
@@ -223,10 +269,6 @@ const cursorQuery = { cursor: { type: 'string', description: 'Opaque cursor of t
 const pageQuery = z.object({ cursor: z.string().max(2000).optional() });
 const searchQuery = z.object({
   q: z.string().trim().min(1).max(200),
-  cursor: z.string().max(2000).optional(),
-});
-const albumsQuery = z.object({
-  q: z.string().trim().max(200).optional(),
   cursor: z.string().max(2000).optional(),
 });
 const coverQuery = z.object({ url: z.string().min(1).max(2000) });
@@ -246,6 +288,8 @@ function toDownloader(p: Plugin): Downloader {
     cachePolicy: m.cachePolicy ?? {},
     features: m.features,
     functions: p.functions,
+    pages: m.pages ?? [],
+    trackLicenses: m.trackLicenses ?? [],
   };
 }
 
@@ -268,15 +312,25 @@ function toAdminPlugin(p: Plugin): AdminPlugin {
     features: m?.features ?? [],
     needs: m?.needs ?? [],
     functions: p.status === 'loaded' ? p.functions : [],
+    pages: m?.pages ?? [],
+    trackLicenses: m?.trackLicenses ?? [],
+    envFields: m?.envFields ?? [],
+    enabled: pluginEnabled(p.id),
+    ready: readyOf(m, pluginEnv(p.id)),
     env: pluginEnv(p.id),
   };
 }
 
+/** A plugin is ready when every variable it declares required is set; always when it declares none. */
+function readyOf(m: { envFields?: { name: string; required: boolean }[] } | undefined, env: Record<string, string>): boolean {
+  return (m?.envFields ?? []).every((field) => !field.required || Boolean(env[field.name]?.trim()));
+}
+
 export function downloadersRoutes(app: FastifyInstance) {
-  /** A plugin that loaded and exports `fn`, or 404. */
+  /** A plugin that loaded, is enabled and exports `fn`, or 404. */
   const pluginWith = (id: string, fn: string): Plugin => {
     const found = loadedPlugin(id);
-    if (!found) throw notFound('Downloader');
+    if (!found || !pluginEnabled(id)) throw notFound('Downloader');
     if (!found.functions.includes(fn)) throw notFound('Function');
     return found;
   };
@@ -293,7 +347,22 @@ export function downloadersRoutes(app: FastifyInstance) {
   }
 
   const params = (request: { params: unknown }) =>
-    parse(z.object({ id: z.string(), albumId: z.string().optional(), trackId: z.string().optional() }), request.params);
+    parse(
+      z.object({
+        id: z.string(),
+        albumId: z.string().optional(),
+        trackId: z.string().optional(),
+        page: z.string().optional(),
+      }),
+      request.params,
+    );
+
+  /** A plugin's manifest page, or 404 when the plugin declares no such page. */
+  const pluginPageOf = (p: Plugin, page: string) => {
+    const declared = p.manifest?.pages?.find((entry) => entry.id === page);
+    if (!declared) throw notFound('Page');
+    return declared;
+  };
 
   app.get(
     '/api/downloaders',
@@ -312,7 +381,7 @@ export function downloadersRoutes(app: FastifyInstance) {
       return {
         downloaders: [
           ...allPlugins()
-            .filter((p) => p.status === 'loaded')
+            .filter((p) => p.status === 'loaded' && pluginEnabled(p.id))
             .map(toDownloader),
           // The server's own folders, after the plugins.
           ...localDownloaders(),
@@ -322,35 +391,49 @@ export function downloadersRoutes(app: FastifyInstance) {
   );
 
   app.get(
-    '/api/downloaders/:id/latest',
+    '/api/downloaders/:id/pages/:page',
     {
       schema: {
         tags: ['downloaders'],
-        summary: 'Latest entries',
-        description: 'What the source added last: albums or tracks, depending on the plugin.',
-        params: { type: 'object', required: ['id'], properties: idParam },
+        summary: 'List one page of a source',
+        description:
+          'What one page of the source lists (its `pages` entry `page`), through the plugin\'s `listPage`.',
+        params: {
+          type: 'object',
+          required: ['id', 'page'],
+          properties: { ...idParam, page: { type: 'string', description: 'A page id of the manifest' } },
+        },
         querystring: { type: 'object', properties: cursorQuery },
         response: { 200: pageSchema },
       },
     },
     async (request) => {
       await requireUser(request);
-      const { id } = params(request);
+      const { id, page } = params(request);
       const { cursor } = parse(pageQuery, request.query);
-      if (localSource(id)) return localLatest(id, cursor);
-      const p = pluginWith(id, 'latest');
-      return toPage(await viaPlugin(p, () => p.call('latest', { cursor })));
+      if (localSource(id)) {
+        if (!localPage(page!)) throw notFound('Page');
+        return localListPage(id, page!, cursor);
+      }
+      const p = pluginWith(id, 'listPage');
+      pluginPageOf(p, page!);
+      return toPage(await viaPlugin(p, () => p.call('listPage', { page: page!, cursor })));
     },
   );
 
   app.get(
-    '/api/downloaders/:id/search',
+    '/api/downloaders/:id/pages/:page/search',
     {
       schema: {
         tags: ['downloaders'],
-        summary: 'Search a source',
-        description: 'Searches the source through the plugin: albums or tracks, depending on the plugin.',
-        params: { type: 'object', required: ['id'], properties: idParam },
+        summary: 'Search one page of a source',
+        description:
+          'Searches within one page of the source (its `pages` entry `page`), through the plugin\'s `searchPage`.',
+        params: {
+          type: 'object',
+          required: ['id', 'page'],
+          properties: { ...idParam, page: { type: 'string', description: 'A page id of the manifest' } },
+        },
         querystring: {
           type: 'object',
           required: ['q'],
@@ -361,35 +444,15 @@ export function downloadersRoutes(app: FastifyInstance) {
     },
     async (request) => {
       await requireUser(request);
-      const { id } = params(request);
+      const { id, page } = params(request);
       const { q, cursor } = parse(searchQuery, request.query);
-      if (localSource(id)) return localSearch(id, q, cursor);
-      const p = pluginWith(id, 'search');
-      return toPage(await viaPlugin(p, () => p.call('search', { query: q, cursor })));
-    },
-  );
-
-  app.get(
-    '/api/downloaders/:id/albums',
-    {
-      schema: {
-        tags: ['downloaders'],
-        summary: 'List albums',
-        description: 'The albums of the source, optionally filtered by a query.',
-        params: { type: 'object', required: ['id'], properties: idParam },
-        querystring: { type: 'object', properties: { q: { type: 'string' }, ...cursorQuery } },
-        response: { 200: pageSchema },
-      },
-    },
-    async (request) => {
-      await requireUser(request);
-      const { id } = params(request);
-      const { q, cursor } = parse(albumsQuery, request.query);
-      if (localSource(id)) return localAlbums(id, q || undefined, cursor);
-      const p = pluginWith(id, 'listAlbums');
-      const page = toPage(await viaPlugin(p, () => p.call('listAlbums', { query: q || undefined, cursor })));
-      for (const item of page.items) item.kind = 'album';
-      return page;
+      if (localSource(id)) {
+        if (!localPage(page!)) throw notFound('Page');
+        return localSearchPage(id, page!, q, cursor);
+      }
+      const p = pluginWith(id, 'searchPage');
+      pluginPageOf(p, page!);
+      return toPage(await viaPlugin(p, () => p.call('searchPage', { page: page!, query: q, cursor })));
     },
   );
 
@@ -679,6 +742,33 @@ export function downloadersRoutes(app: FastifyInstance) {
       if (!anyPlugin(id)) throw notFound('Plugin');
       const { env } = parse(setPluginEnvSchema, request.body);
       setPluginEnv(id, env);
+      return reply.code(204).send();
+    },
+  );
+
+  app.put(
+    '/api/admin/plugins/:id/enabled',
+    {
+      schema: {
+        tags: ['admin'],
+        summary: 'Enable or disable a plugin',
+        description:
+          'A server setting, not a change to the plugin folder: a disabled plugin is not listed in Discover and its functions 404.',
+        params: { type: 'object', required: ['id'], properties: idParam },
+        body: {
+          type: 'object',
+          required: ['enabled'],
+          properties: { enabled: { type: 'boolean' } },
+        },
+        response: { 204: { type: 'null', description: 'Saved' } },
+      },
+    },
+    async (request, reply) => {
+      await requireAdmin(request);
+      const { id } = params(request);
+      if (!anyPlugin(id)) throw notFound('Plugin');
+      const { enabled } = parse(z.object({ enabled: z.boolean() }), request.body);
+      setPluginEnabled(id, enabled);
       return reply.code(204).send();
     },
   );

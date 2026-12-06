@@ -70,8 +70,8 @@ a plugin that serves its own. The server paces each source, so a preview or a sa
 seconds to start.
 
 **A local folder** (added by an administrator) is listed like a plugin source, with its own
-picture and description, and offers Latest, Albums and Search. Its albums follow the files' album
-tags, in track order; files without an album tag are only in Latest and Search. Saving one of its
+picture and description, and offers two pages, Files and Albums. Its albums follow the files'
+album tags, in track order; files without an album tag are only on the Files page. Saving one of its
 tracks makes a **linked sound**: it plays the file where it is, is never copied, and counts
 against no one's storage; its cover is shared with every sound from the same album. If the file
 is later removed from the server, the sound stays wherever it is used but is **unavailable**:

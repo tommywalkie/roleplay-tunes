@@ -703,4 +703,57 @@ describe('PlayerPanel previews', () => {
     expect(engine.getSnapshot().status).not.toBe('paused');
     expect(audio[0].paused).toBe(false);
   });
+
+  /** The number beside the "Playing" header. */
+  const playingCount = (panel: ReturnType<typeof setupPreviews>['panel']) =>
+    within(panel.getByText('Playing').closest('h2')!).getByText(/^\d+$/).textContent;
+
+  it('counts a playing preview in the Playing header, with no empty message', async () => {
+    const { panel, user } = setupPreviews();
+    expect(playingCount(panel)).toBe('0');
+    expect(panel.getByText('Tap a tile to start a sound')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Listen' }));
+    // A preview in play alone counts as one sound playing.
+    expect(playingCount(panel)).toBe('1');
+    expect(panel.getByText('1 sound')).toBeInTheDocument();
+    expect(panel.queryByText('Tap a tile to start a sound')).not.toBeInTheDocument();
+
+    // The Previews header carries no count: only one preview can play at a time.
+    const heading = within(panel.getByRole('region', { name: 'Previews' })).getByRole('heading');
+    expect(heading).toHaveTextContent('Previews');
+    expect(heading.querySelector('span')).toBeNull();
+  });
+
+  it('excludes the preview from the count while it is muted or paused', async () => {
+    const { panel, user } = setupPreviews();
+    await user.click(screen.getByRole('button', { name: 'Listen' }));
+    expect(playingCount(panel)).toBe('1');
+
+    const list = within(panel.getByRole('region', { name: 'Previews' }));
+    // Muted: no longer counted, and the empty message comes back.
+    await user.click(list.getByRole('button', { name: 'Mute Hooked on a Feeling' }));
+    expect(playingCount(panel)).toBe('0');
+    expect(panel.getByText('Tap a tile to start a sound')).toBeInTheDocument();
+    await user.click(list.getByRole('button', { name: 'Unmute Hooked on a Feeling' }));
+    expect(playingCount(panel)).toBe('1');
+
+    // Paused through the player: not counted either, and the player reads as paused.
+    await user.click(panel.getByRole('button', { name: 'Pause' }));
+    expect(playingCount(panel)).toBe('0');
+    expect(panel.getByText('Paused')).toBeInTheDocument();
+    await user.click(panel.getByRole('button', { name: 'Resume' }));
+    expect(playingCount(panel)).toBe('1');
+    expect(panel.queryByText('Tap a tile to start a sound')).not.toBeInTheDocument();
+  });
+
+  it('counts a playing preview together with a playing mix', async () => {
+    const { panel, user } = setupPreviews();
+    await user.click(screen.getByRole('button', { name: /^Tavern evening/ }));
+    expect(playingCount(panel)).toBe('1');
+    await user.click(screen.getByRole('button', { name: 'Listen' }));
+    expect(playingCount(panel)).toBe('2');
+    expect(panel.getByText('2 sounds')).toBeInTheDocument();
+    expect(panel.queryByText('Tap a tile to start a sound')).not.toBeInTheDocument();
+  });
 });

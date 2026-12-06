@@ -20,6 +20,7 @@
     "schema": "tsx scripts/write-schema.ts"
   },
   "dependencies": {
+    "@dnd/shared": "workspace:^",
     "zod": "^4.6.5"
   },
   "devDependencies": {
