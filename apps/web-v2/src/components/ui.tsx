@@ -236,8 +236,8 @@ export function Segmented<T extends string>({
               : 'text-ink-2 hover:text-ink',
           )}
         >
-          {o.icon && <Icon icon={o.icon} className="hidden sm:block" />}
-          <span className="truncate">{o.label}</span>
+          {o.icon && <Icon icon={o.icon} className="shrink-0" />}
+          <span className={cx('truncate', o.icon && 'hidden sm:block')}>{o.label}</span>
         </button>
       ))}
     </div>

@@ -1,12 +1,14 @@
 import type { AdminLocalSource, AdminPlugin, ContactMessage, Limits, Me } from '@dnd/shared';
 import {
   AudioLines,
+  Check,
   ChevronRight,
   FolderOpen,
   LoaderCircle,
   Pencil,
   Plus,
   RefreshCw,
+  TriangleAlert,
   X,
 } from 'lucide-react';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
@@ -26,6 +28,7 @@ import {
   useLocalSources,
   useReloadPlugins,
   useRescanLocalSource,
+  useSetPluginEnabled,
   useSetPluginEnv,
 } from '../api/downloaders';
 import { Cover } from '../components/Discover';
@@ -170,63 +173,53 @@ function DefaultsCard({ defaults }: { defaults: Limits }) {
 }
 
 /** A plugin's variables (`ctx.env`), as name and value rows, saved all at once. */
+/**
+ * A plugin's declared variables, as its manifest lists them (`envFields`): one labelled field
+ * each, masked when it is a password, marked when required. Shown only when the plugin
+ * declares at least one.
+ */
 function PluginEnvEditor({ plugin }: { plugin: AdminPlugin }) {
-  const { t, errorText } = useI18n();
+  const { t, errorText, locale } = useI18n();
   const save = useSetPluginEnv();
-  const [rows, setRows] = useState(() => Object.entries(plugin.env).map(([name, value]) => ({ name, value })));
-
-  const set = (index: number, patch: Partial<{ name: string; value: string }>) =>
-    setRows((current) => current.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+  const fields = plugin.envFields;
+  const [values, setValues] = useState(() =>
+    Object.fromEntries(fields.map((field) => [field.name, plugin.env[field.name] ?? ''])),
+  );
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const env = Object.fromEntries(
-      rows.filter((row) => row.name.trim()).map((row) => [row.name.trim(), row.value]),
-    );
-    save.mutate({ id: plugin.id, env });
+    save.mutate({ id: plugin.id, env: { ...plugin.env, ...values } });
   };
+
+  if (fields.length === 0) return null;
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-3 p-4">
       {save.error && <ErrorNote>{errorText(save.error)}</ErrorNote>}
-      {rows.length === 0 && (
-        <p className="text-[13px] leading-5 text-ink-3">{t('admin.plugins.env.empty')}</p>
-      )}
-      {rows.map((row, index) => (
-        <div key={index} className="flex items-center gap-2">
-          <TextInput
-            aria-label={t('admin.plugins.env.name')}
-            placeholder={t('admin.plugins.env.name')}
-            value={row.name}
-            onChange={(e) => set(index, { name: e.target.value })}
-            className="min-w-0 flex-1 font-mono"
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <TextInput
-            aria-label={t('admin.plugins.env.value')}
-            placeholder={t('admin.plugins.env.value')}
-            value={row.value}
-            onChange={(e) => set(index, { value: e.target.value })}
-            className="min-w-0 flex-[2]"
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <IconButton
-            icon={X}
-            label={t('admin.plugins.env.remove', { name: row.name || '…' })}
-            onClick={() => setRows((current) => current.filter((_, i) => i !== index))}
-          />
-        </div>
-      ))}
+      {fields.map((field) => {
+        const description = field.description[locale] ?? field.description.en ?? '';
+        const placeholder = field.placeholder?.[locale] ?? field.placeholder?.en ?? '';
+        return (
+          <div key={field.name} className="flex flex-col gap-1">
+            <label className="flex items-center gap-2 text-[13px] leading-5 font-medium text-ink" htmlFor={`env-${plugin.id}-${field.name}`}>
+              <span className="font-mono">{field.name}</span>
+              {field.required && <span className="text-danger">*</span>}
+            </label>
+            {description && <p className="text-[13px] leading-5 text-ink-3">{description}</p>}
+            <TextInput
+              id={`env-${plugin.id}-${field.name}`}
+              type={field.type === 'password' ? 'password' : 'text'}
+              placeholder={placeholder}
+              value={values[field.name] ?? ''}
+              onChange={(e) => setValues((current) => ({ ...current, [field.name]: e.target.value }))}
+              className="min-w-0 font-mono"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </div>
+        );
+      })}
       <div className="flex flex-wrap items-center gap-3">
-        <Button
-          variant="secondary"
-          icon={Plus}
-          onClick={() => setRows((current) => [...current, { name: '', value: '' }])}
-        >
-          {t('admin.plugins.env.add')}
-        </Button>
         <Button type="submit" variant="primary" busy={save.isPending}>
           {t('common.save')}
         </Button>
@@ -244,6 +237,7 @@ function PluginEnvEditor({ plugin }: { plugin: AdminPlugin }) {
  */
 function PluginRow({ plugin }: { plugin: AdminPlugin }) {
   const { t } = useI18n();
+  const toggle = useSetPluginEnabled();
   const facts = [plugin.version, plugin.developer].filter(Boolean).join(' · ');
   return (
     <li className="flex flex-col gap-3 border-t border-line pt-3 first:border-t-0 first:pt-0">
@@ -259,11 +253,30 @@ function PluginRow({ plugin }: { plugin: AdminPlugin }) {
               {t('admin.plugins.failed', { reason: plugin.error ?? '' })}
             </span>
           )}
+          {plugin.status === 'loaded' && (
+            <span
+              className={`flex items-center gap-1 text-[13px] leading-5 ${plugin.ready ? 'text-ok' : 'text-ink-3'}`}
+            >
+              <Icon icon={plugin.ready ? Check : TriangleAlert} className="size-3.5" />
+              {t(plugin.ready ? 'admin.plugins.ready' : 'admin.plugins.notReady')}
+            </span>
+          )}
         </div>
+        <Segmented
+          value={plugin.enabled ? 'on' : 'off'}
+          onChange={(value) => toggle.mutate({ id: plugin.id, enabled: value === 'on' })}
+          options={[
+            { value: 'off', label: t('admin.plugins.disabled'), icon: X },
+            { value: 'on', label: t('admin.plugins.enabled'), icon: Check },
+          ]}
+          label={t('admin.plugins.toggle', { name: plugin.name ?? plugin.folder })}
+        />
       </div>
-      <Disclosure title={t('admin.plugins.env')}>
-        <PluginEnvEditor key={JSON.stringify(plugin.env)} plugin={plugin} />
-      </Disclosure>
+      {plugin.envFields.length > 0 && (
+        <Disclosure title={t('admin.plugins.env')}>
+          <PluginEnvEditor key={JSON.stringify(plugin.env)} plugin={plugin} />
+        </Disclosure>
+      )}
     </li>
   );
 }

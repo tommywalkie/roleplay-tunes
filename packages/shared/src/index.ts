@@ -2,7 +2,6 @@
  * API contract shared by the server and the web app. Vocabulary follows.
  * Dates travel as ISO 8601 strings.
  */
-import type { Entry } from '@dnd/plugin-sdk';
 import { z } from 'zod';
 
 // Play modes
@@ -160,6 +159,25 @@ export const nameSchema = z
   .min(1)
   .max(100)
   .regex(/^[^\u0000-\u001f\u007f]*$/, 'Control characters are not allowed');
+
+/**
+ * The license values the app accepts on a sound: a code (`unknown`, `private-use`) or a named
+ * license. A downloader source declares which of these its tracks carry in `trackLicenses`.
+ */
+export const LICENSE_KINDS = [
+  'unknown',
+  'private-use',
+  'Pixabay Content License',
+  'CC0 1.0',
+  'CC BY 4.0',
+  'CC BY-SA 4.0',
+  'CC BY-NC 4.0',
+  'CC BY-NC-SA 4.0',
+  'CC BY-ND 4.0',
+  'CC BY-NC-ND 4.0',
+] as const;
+export type LicenseKind = (typeof LICENSE_KINDS)[number];
+export const licenseKindSchema = z.enum(LICENSE_KINDS);
 
 export const volumeSchema = z.number().min(0).max(1);
 export const intervalSecSchema = z.number().min(MIN_INTERVAL_SEC).max(MAX_INTERVAL_SEC);
@@ -805,6 +823,20 @@ export interface PluginRepository {
   url: string;
 }
 
+/**
+ * One page a source offers as a navigation option (the manifest's `pages`, feature `pages`).
+ * Mirrors the plugin SDK's manifest page; the server package keeps the two in sync with a test.
+ */
+export interface SourcePageInfo {
+  id: string;
+  /** The page's name, per language (`{ "en": "…", "fr": "…" }`). */
+  name: Record<string, string>;
+  description?: Record<string, string>;
+  features: string[];
+  metadataFields: string[];
+  illustration?: Illustration;
+}
+
 /** A downloader plugin that loaded, as every signed-in user sees it. */
 export interface Downloader {
   id: string;
@@ -826,6 +858,10 @@ export interface Downloader {
   features: string[];
   /** The functions it actually exports: what the app can ask of it. */
   functions: string[];
+  /** The pages it offers as navigation options; empty unless it has the `pages` feature. */
+  pages: SourcePageInfo[];
+  /** The license kinds its tracks carry (`trackLicenses` of the manifest). */
+  trackLicenses: string[];
   /**
    * `local` for a folder of the server an administrator added: saving one of its tracks links
    * the file instead of downloading it. Absent for a plugin.
@@ -833,6 +869,8 @@ export interface Downloader {
   kind?: 'plugin' | 'local';
   /** A local folder's icon or image, set by the administrator. */
   illustration?: Illustration;
+  /** False when a plugin declares required variables the administrator has not set yet. */
+  ready: boolean;
 }
 
 // Local folders
@@ -889,11 +927,29 @@ export interface FolderListing {
 /**
  * One entry from a downloader: an album to open, or a track to preview and download. Every
  * field but `id`, `kind` and `title` is optional: some sources give little more than a name.
- * `id` is the plugin's own; the server hands it back as it is.
+ * `id` is the plugin's own; the server hands it back as it is. The fields mirror the plugin
+ * SDK's `Entry`; the server package keeps the two in sync with a test.
  */
-export interface DownloaderItem extends Entry {
+export interface DownloaderItem {
+  id: string;
   /** Always set once the server tidied the plugin's answer. */
   kind: 'album' | 'track';
+  title: string;
+  albumId?: string;
+  album?: string;
+  artists?: string;
+  year?: string;
+  description?: string;
+  license?: string;
+  /** The page of the work at the source. */
+  url?: string;
+  movie?: string;
+  game?: string;
+  tv?: string;
+  durationSec?: number;
+  sizeBytes?: number;
+  trackCount?: number;
+  coverUrl?: string;
 }
 
 /** A page of entries; `nextCursor` asks for the next one. */
@@ -936,8 +992,28 @@ export interface AdminPlugin {
   features: string[];
   needs: string[];
   functions: string[];
+  /** The pages it offers as navigation options; empty unless it has the `pages` feature. */
+  pages: SourcePageInfo[];
+  /** The license kinds its tracks carry (`trackLicenses` of the manifest). */
+  trackLicenses: string[];
+  /** The variables the plugin declares (`envFields` of the manifest). */
+  envFields: SourceEnvField[];
+  /** Whether an administrator enabled it (a server setting; the plugin folder is untouched). */
+  enabled: boolean;
+  /** Whether every required variable is set; true when the plugin declares none. */
+  ready: boolean;
   /** The variables the plugin reads as `ctx.env`. */
   env: Record<string, string>;
+}
+
+/** One variable a plugin declares in its manifest (`envFields`). */
+export interface SourceEnvField {
+  name: string;
+  /** `text`, or `password` for a key: shown masked. */
+  type: 'text' | 'password';
+  description: Record<string, string>;
+  placeholder?: Record<string, string>;
+  required: boolean;
 }
 
 /** An administrator sets a plugin's variables (the whole set at once). */

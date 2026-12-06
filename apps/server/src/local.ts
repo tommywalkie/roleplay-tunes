@@ -42,8 +42,37 @@ const COVER_EDGE = 512;
 const HASH_RE = /^[a-f0-9]{32}$/;
 
 /** What a local folder offers in Discover: the same pages as a plugin's. */
-const LOCAL_FUNCTIONS = ['latest', 'search', 'listAlbums', 'getAlbum', 'getTrack', 'preview', 'download'];
-const LOCAL_FEATURES = ['latest', 'albums', 'search'];
+const LOCAL_FUNCTIONS = ['listPage', 'searchPage', 'getAlbum', 'getTrack', 'preview', 'download'];
+const LOCAL_FEATURES = ['pages', 'metadata', 'preview', 'download', 'duration', 'size'];
+
+/** The pages every local folder offers: its files, and its albums. */
+const LOCAL_PAGES: Downloader['pages'] = [
+  {
+    id: 'files',
+    name: { en: 'Files', fr: 'Fichiers' },
+    description: {
+      en: 'Every indexed sound of the folder, the newest first.',
+      fr: 'Tous les sons indexés du dossier, les plus récents d’abord.',
+    },
+    features: [],
+    metadataFields: [],
+  },
+  {
+    id: 'albums',
+    name: { en: 'Albums', fr: 'Albums' },
+    description: {
+      en: 'The album tags of the folder’s files.',
+      fr: 'Les étiquettes d’album des fichiers du dossier.',
+    },
+    features: [],
+    metadataFields: [],
+  },
+];
+
+/** A local folder's page, or undefined when it has no such page. */
+export function localPage(page: string): Downloader['pages'][number] | undefined {
+  return LOCAL_PAGES.find((entry) => entry.id === page);
+}
 
 /** The stable id of a file: the same folder and path always give the same id. */
 export function localFileId(sourceId: string, relPath: string): string {
@@ -365,8 +394,11 @@ export function toLocalDownloader(row: LocalSourceRow): Downloader {
     cachePolicy: {},
     features: LOCAL_FEATURES,
     functions: LOCAL_FUNCTIONS,
+    pages: LOCAL_PAGES,
+    trackLicenses: [],
     kind: 'local',
     illustration,
+    ready: true,
   };
 }
 
@@ -412,8 +444,20 @@ function pageOf<T>(rows: T[], offset: number, map: (row: T) => DownloaderItem): 
 /** `%` and `_` taken literally in a LIKE pattern. */
 const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
+/** One page of a local folder's `pages` entry: `files` or `albums`. */
+export function localListPage(sourceId: string, page: string, cursor?: string): DownloaderPage {
+  if (page === 'albums') return albumsPage(sourceId, undefined, cursor);
+  return filesPage(sourceId, cursor);
+}
+
+/** A search within one page of a local folder: `files` or `albums`. */
+export function localSearchPage(sourceId: string, page: string, query: string, cursor?: string): DownloaderPage {
+  if (page === 'albums') return albumsPage(sourceId, query, cursor);
+  return filesSearch(sourceId, query, cursor);
+}
+
 /** The files found last first. */
-export function localLatest(sourceId: string, cursor?: string): DownloaderPage {
+function filesPage(sourceId: string, cursor?: string): DownloaderPage {
   const offset = offsetOf(cursor);
   const rows = db
     .select()
@@ -427,7 +471,7 @@ export function localLatest(sourceId: string, cursor?: string): DownloaderPage {
 }
 
 /** Tracks whose title, artists, album or path holds the query. */
-export function localSearch(sourceId: string, query: string, cursor?: string): DownloaderPage {
+function filesSearch(sourceId: string, query: string, cursor?: string): DownloaderPage {
   const offset = offsetOf(cursor);
   const pattern = likePattern(query);
   const rows = db
@@ -449,9 +493,9 @@ export function localSearch(sourceId: string, query: string, cursor?: string): D
 
 /**
  * The albums, as the album tags name them. A file without an album tag belongs to none: it
- * shows in Latest and Search only.
+ * shows on the Files page only.
  */
-export function localAlbums(sourceId: string, query?: string, cursor?: string): DownloaderPage {
+function albumsPage(sourceId: string, query?: string, cursor?: string): DownloaderPage {
   const offset = offsetOf(cursor);
   const rows = db
     .select({

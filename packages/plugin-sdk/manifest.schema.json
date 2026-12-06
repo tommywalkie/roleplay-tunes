@@ -33,8 +33,133 @@
       "propertyNames": { "type": "string" },
       "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
     },
-    "features": { "default": [], "type": "array", "items": { "type": "string" } },
+    "features": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "albumCover",
+          "trackCover",
+          "preview",
+          "metadata",
+          "download",
+          "duration",
+          "size",
+          "pages"
+        ]
+      }
+    },
     "metadataFields": { "default": [], "type": "array", "items": { "type": "string" } },
+    "pages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
+          "name": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "type": "string" }
+          },
+          "description": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "type": "string" }
+          },
+          "features": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "albumCover",
+                "trackCover",
+                "preview",
+                "metadata",
+                "download",
+                "duration",
+                "size",
+                "pages"
+              ]
+            }
+          },
+          "metadataFields": { "default": [], "type": "array", "items": { "type": "string" } },
+          "illustration": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": { "type": { "type": "string", "const": "none" } },
+                "required": ["type"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": { "type": "string", "const": "icon" },
+                  "iconId": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "pattern": "^(tabler|material|lucide|healthicons|twemoji):[a-z0-9][a-z0-9-]*$"
+                  },
+                  "svg": { "type": "string" }
+                },
+                "required": ["type", "iconId", "svg"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": { "type": "string", "const": "image" },
+                  "url": { "type": "string" }
+                },
+                "required": ["type", "url"]
+              }
+            ]
+          }
+        },
+        "required": ["id", "name"]
+      }
+    },
+    "envFields": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[A-Z0-9_]+$" },
+          "type": { "default": "text", "type": "string", "enum": ["text", "password"] },
+          "description": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "type": "string" }
+          },
+          "placeholder": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "type": "string" }
+          },
+          "required": { "type": "boolean" }
+        },
+        "required": ["name", "description", "required"]
+      }
+    },
+    "trackLicenses": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "unknown",
+          "private-use",
+          "Pixabay Content License",
+          "CC0 1.0",
+          "CC BY 4.0",
+          "CC BY-SA 4.0",
+          "CC BY-NC 4.0",
+          "CC BY-NC-SA 4.0",
+          "CC BY-ND 4.0",
+          "CC BY-NC-ND 4.0"
+        ]
+      }
+    },
     "needs": { "default": [], "type": "array", "items": { "type": "string" } },
     "entry": {
       "type": "object",

@@ -5,7 +5,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, isAbsolute } from 'node:path';
-import { manifestSchema, PLUGIN_API_VERSION, type Manifest } from '@dnd/plugin-sdk';
+import { manifestCrossFieldErrors, manifestSchema, PLUGIN_API_VERSION, type Manifest } from '@dnd/plugin-sdk';
 
 export { manifestSchema, PLUGIN_API_VERSION, type Manifest };
 
@@ -40,6 +40,10 @@ export function readPluginFolder(dir: string, folder: string): ManifestResult {
   }
   const manifest = parsed.data;
   const id = manifest.id ?? folder;
+
+  for (const error of manifestCrossFieldErrors(manifest)) {
+    return { ok: false, id, manifest, error: `manifest.json: ${error}` };
+  }
 
   if (manifest.pluginApi !== PLUGIN_API_VERSION) {
     return {

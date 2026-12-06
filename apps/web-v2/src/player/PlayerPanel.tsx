@@ -115,16 +115,20 @@ export function PlayerPanel({
 
   const layers = snapshot.mix?.layers ?? [];
   const oneshots = snapshot.activeOneshots;
-  const count = layers.length + oneshots.length;
   const enginePaused = snapshot.status === 'paused';
   // Discover's previews obey Pause and Stop all too. With nothing else playing, they alone
   // decide whether the player reads as paused.
   const heard = previews.previews;
-  const paused = enginePaused || (count === 0 && heard.length > 0 && previews.paused);
+  // A preview in play counts as a sound being played; only one can play at a time.
+  const previewPlaying =
+    heard.some((p) => p.phase === 'playing' && !p.muted) && !previews.paused && !enginePaused;
+  const engineCount = layers.length + oneshots.length;
+  const count = engineCount + (previewPlaying ? 1 : 0);
+  const paused = enginePaused || (engineCount === 0 && heard.length > 0 && previews.paused);
   const sounding =
     snapshot.status === 'playing' ||
     (oneshots.length > 0 && !enginePaused) ||
-    (heard.some((p) => p.phase === 'playing' && !p.muted) && !previews.paused && !enginePaused);
+    previewPlaying;
   const togglePause = () => {
     if (paused) {
       if (enginePaused) player.togglePause();
@@ -394,7 +398,6 @@ function PreviewList({ paused }: { paused: boolean }) {
     <section aria-label={t('player.previews')} className="flex flex-col pt-4">
       <h2 className="flex items-baseline gap-2 pb-1 pl-2 text-[13px] leading-5 text-ink-2">
         {t('player.previews')}
-        <span className="font-mono text-[12px] text-ink-3 tabular-nums">{previews.previews.length}</span>
       </h2>
       <ul className="flex flex-col gap-0.5">
         {previews.previews.map((preview) => {

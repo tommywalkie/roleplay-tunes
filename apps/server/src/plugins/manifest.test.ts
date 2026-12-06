@@ -125,11 +125,136 @@ describe('readPluginFolder', () => {
     expect(result.manifest.source).toBeUndefined();
   });
 
+  it('refuses the "pages" feature without pages, or with none', () => {
+
+    writePlugin(dir, 'no-pages', { manifest: manifest({ features: ['pages'] }) });
+    expect(refusal('no-pages').error).toBe(
+      'manifest.json: pages: required, with at least one page, when features includes "pages"',
+    );
+
+    writePlugin(dir, 'empty-pages', { manifest: manifest({ features: ['pages'], pages: [] }) });
+    expect(refusal('empty-pages').error).toBe(
+      'manifest.json: pages: required, with at least one page, when features includes "pages"',
+    );
+  });
+
+  it('refuses pages without the "pages" feature', () => {
+
+    writePlugin(dir, 'orphan-pages', {
+      manifest: manifest({ features: ['preview'], pages: [{ id: 'field', name: { en: 'Field' } }] }),
+    });
+    expect(refusal('orphan-pages').error).toBe('manifest.json: pages: only allowed when features includes "pages"');
+  });
+
+  it('refuses duplicate page ids', () => {
+
+    writePlugin(dir, 'dupe-pages', {
+      manifest: manifest({
+        features: ['pages'],
+        pages: [
+          { id: 'field', name: { en: 'Field' } },
+          { id: 'studio', name: { en: 'Studio' } },
+          { id: 'field', name: { en: 'Field again' } },
+        ],
+      }),
+    });
+    expect(refusal('dupe-pages').error).toBe('manifest.json: pages: duplicate id "field"');
+  });
+
+  it('accepts valid pages, kept on the manifest', () => {
+
+    writePlugin(dir, 'paged', {
+      manifest: manifest({
+        features: ['preview', 'pages'],
+        pages: [
+          {
+            id: 'field-recordings',
+            name: { en: 'Field recordings', fr: 'Enregistrements' },
+            description: { en: 'Clips' },
+            illustration: { type: 'icon', iconId: 'lucide:music', svg: '<svg>…</svg>' },
+          },
+          { id: 'studio', name: { en: 'Studio' }, illustration: { type: 'image', url: 'https://cdn.example/studio.png' } },
+        ],
+      }),
+    });
+    const result = readPluginFolder(dir, 'paged');
+    if (!result.ok) throw new Error(result.error);
+    expect(result.manifest.pages).toEqual([
+      {
+        id: 'field-recordings',
+        name: { en: 'Field recordings', fr: 'Enregistrements' },
+        description: { en: 'Clips' },
+        features: [],
+        metadataFields: [],
+        illustration: { type: 'icon', iconId: 'lucide:music', svg: '<svg>…</svg>' },
+      },
+      {
+        id: 'studio',
+        name: { en: 'Studio' },
+        features: [],
+        metadataFields: [],
+        illustration: { type: 'image', url: 'https://cdn.example/studio.png' },
+      },
+    ]);
+  });
+
+  it('refuses a malformed page illustration as a schema error, naming pages.<i>.illustration.<field>', () => {
+
+    // Illustrations are validated by the SDK's manifest schema itself (its `pageSchema`
+    // uses the shared `illustrationSchema`), so the refusal is the schema error's.
+    writePlugin(dir, 'bad-illustration', {
+      manifest: manifest({
+        features: ['pages'],
+        pages: [{ id: 'field', name: { en: 'Field' }, illustration: { type: 'icon', iconId: 'nope:music', svg: '<svg/>' } }],
+      }),
+    });
+    expect(refusal('bad-illustration').error).toMatch(/^manifest\.json: pages\.0\.illustration\.iconId: /);
+  });
+
+  it('defaults envFields to empty, validates a bad field name, and defaults the field type to text', () => {
+
+    writePlugin(dir, 'minimal-env', {});
+    const minimalResult = readPluginFolder(dir, 'minimal-env');
+    if (!minimalResult.ok) throw new Error(minimalResult.error);
+    expect(minimalResult.manifest.envFields).toEqual([]);
+
+    writePlugin(dir, 'bad-env-name', {
+      manifest: manifest({
+        envFields: [{ name: 'has-dash', description: { en: 'Nope' }, required: true }],
+      }),
+    });
+    expect(refusal('bad-env-name').error).toMatch(/^manifest\.json: envFields\.0\.name: /);
+
+    writePlugin(dir, 'env-default', {
+      manifest: manifest({
+        envFields: [{ name: 'REGION', description: { en: 'The region to read' }, required: false }],
+      }),
+    });
+    const result = readPluginFolder(dir, 'env-default');
+    if (!result.ok) throw new Error(result.error);
+    expect(result.manifest.envFields).toEqual([
+      { name: 'REGION', type: 'text', description: { en: 'The region to read' }, required: false },
+    ]);
+  });
+
+  it('refuses a track license that is not one of the app’s license kinds', () => {
+
+    writePlugin(dir, 'bad-license', { manifest: manifest({ trackLicenses: ['CC0 1.0', 'GPL-3.0'] }) });
+    expect(refusal('bad-license').error).toMatch(/^manifest\.json: trackLicenses\.1: /);
+
+    writePlugin(dir, 'licenses', {
+      manifest: manifest({ trackLicenses: ['CC0 1.0', 'CC BY 4.0', 'unknown'] }),
+    });
+    const result = readPluginFolder(dir, 'licenses');
+    if (!result.ok) throw new Error(result.error);
+    expect(result.manifest.trackLicenses).toEqual(['CC0 1.0', 'CC BY 4.0', 'unknown']);
+  });
+
   it('keeps the declared features, needs and rate limits', () => {
     writePlugin(dir, 'full', {
       manifest: manifest({
         source: 'https://example.com',
-        features: ['latest', 'download'],
+        features: ['preview', 'download'],
         metadataFields: ['license'],
         needs: ['fetch'],
         rateLimits: { fetch: { max: 30, windowSeconds: 60 } },
@@ -139,7 +264,7 @@ describe('readPluginFolder', () => {
     if (!result.ok) throw new Error(result.error);
     expect(result.manifest).toMatchObject({
       source: 'https://example.com',
-      features: ['latest', 'download'],
+      features: ['preview', 'download'],
       metadataFields: ['license'],
       needs: ['fetch'],
       rateLimits: { fetch: { max: 30, windowSeconds: 60 } },

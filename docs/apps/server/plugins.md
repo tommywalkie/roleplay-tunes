@@ -10,7 +10,10 @@ what the plugin asks through `ctx` within the plugin's rate limits.
 `packages/plugin-sdk` is **the contract between the app and its plugins**, versioned on its own:
 the manifest schema, the plugin system version (`pluginApi`), the known features, request types
 and functions, and the types of `ctx`, the arguments, entries, pages and sources. The server reads
-manifests and tidies entries with it, and the app's entry type derives from it. How plugins are run
+manifests and tidies entries with it, and the server imports it directly. `@dnd/shared` depends
+on no other package of this monorepo; the SDK depends on it for `illustrationSchema` (a page's
+picture), while the entry and page shapes the app uses mirror the SDK's, kept in sync by a
+server test. How plugins are run
 (workers, rate limits, cache, browser) stays the server's own.
 
 - Its major version follows `pluginApi`; a minor version adds something plugins may use; a patch
@@ -39,8 +42,28 @@ anything else the entry needs lives in it.
   "description": { "en": "…", "fr": "…" },                    // optional: one short line per language
   "guide": { "en": "…", "fr": "…" },                          // optional: a longer guide per language (Markdown)
   "cachePolicy": { "fetch": 3600, "browse": 600, "cover": 86400 }, // optional: seconds, per type
-  "features": ["latest", "search", "albums", "albumCover", "trackCover", "preview", "metadata", "download"],
+  "features": ["pages", "albumCover", "trackCover", "preview", "metadata", "download"],
   "metadataFields": ["license", "artists", "year", "album", "description", "url"],
+  "pages": [                          // required when "pages" is in features; ids unique
+    {
+      "id": "music",
+      "name": { "en": "Music", "fr": "Musique" },
+      "description": { "en": "…", "fr": "…" },   // optional, per language
+      "features": ["preview"],                   // optional: the plugin's own when missing
+      "metadataFields": ["artists"],            // optional: the plugin's own when missing
+      "illustration": { "type": "icon", "iconId": "lucide:music", "svg": "…" }  // optional
+    }
+  ],
+  "trackLicenses": ["Pixabay Content License"],  // optional: license kinds of its tracks
+  "envFields": [                      // optional: variables the Admin page asks for
+    {
+      "name": "NAVIDROME_API_KEY",
+      "type": "password",             // "text" (default) or "password"
+      "description": { "en": "…", "fr": "…" },
+      "placeholder": { "en": "…" },   // optional, per language
+      "required": true
+    }
+  ],
   "needs": ["fetch"],                // "fetch", "browse"
   "entry": { "kind": "mjs", "path": "index.mjs" },
   "rateLimits": {                    // per request type: at most `max` per `windowSeconds`
@@ -51,7 +74,24 @@ anything else the entry needs lives in it.
 ```
 
 - `features` and `metadataFields` describe the plugin to people. What the app can ask of it is
-  decided by the functions its entry actually exports.
+  decided by the functions its entry actually exports. `features` accepts only the known
+  feature labels (the same list for a page's own `features`). Listings and searches go
+  through `pages` (see below), not through general features.
+- `pages` lists the source's pages (feature `pages`): named listings the app shows as navigation
+  options. It is required and non-empty exactly when `features` includes `"pages"`, and page ids
+  must be unique — the server refuses the folder otherwise. A page's `features` and
+  `metadataFields` fall back to the plugin's own when missing. A page may also carry an
+  `illustration` (the same union as any item's: `none`, an `icon` of the app's icon sets with its
+  SVG, or an `image` address), shown where the app lists the source's pages; the app falls back
+  to a default icon when a page has none. `needs`, `rateLimits` and `cachePolicy` always stay
+  plugin-level.
+- `envFields` declares the variables a plugin reads as `ctx.env`; the Admin page shows exactly
+  these fields, and only when at least one is declared. A plugin is **ready** when every
+  required field is set (always true when it declares none).
+- `trackLicenses` names the license kinds its tracks carry, among the app's accepted licenses.
+- An administrator can **enable or disable** a plugin from the Admin page: a server setting, never
+  a change to the plugin folder. A disabled plugin is not listed in Discover and its functions
+  answer 404.
 - `entry.kind` may be `mjs`, `wasm` or `cli`; this server runs `mjs` only, and lists the others as
   not supported yet.
 - Rate limit types: `fetch` and `browse` (the plugin's own requests through `ctx`), and
@@ -59,9 +99,10 @@ anything else the entry needs lives in it.
   the limit waits its turn; it never fails because of the limit. A type with no limit is not held.
 - `description` is a short, general line about the source; `guide` tells someone choosing a source
   what they will find there, the quality to expect and any warning (loud sounds, …).
-- `cachePolicy` sets, in seconds, how long things are cached (`0`: never). What `latest`,
-  `search`, `listAlbums`, `getAlbum` and `getTrack` return is kept for the shortest of `fetch` and
-  `browse`; covers for `cover`. A type it does not name uses the server's default (see
+- `cachePolicy` sets, in seconds, how long things are cached (`0`: never). What `listPage`,
+  `searchPage`, `getAlbum` and `getTrack` return is kept for
+  the shortest of `fetch` and `browse`; covers for `cover`. A type it does not name uses the
+  server's default (see
   [`../../ops/deployment.md`](../../ops/deployment.md)). A cached answer runs no plugin code and
   makes no request, so it never counts toward the rate limits.
 - Only those results and covers (images only) are cached. The raw answers of `ctx.fetch`,
@@ -76,9 +117,8 @@ not offered.
 
 | Function | `args` | Answers |
 | --- | --- | --- |
-| `latest` | `{ cursor? }` | a page of entries |
-| `search` | `{ query, cursor? }` | a page of entries |
-| `listAlbums` | `{ query?, cursor? }` | a page of albums |
+| `listPage` | `{ page, cursor? }` | a page of entries from one of the manifest's `pages`; `page` is the page id |
+| `searchPage` | `{ page, query, cursor? }` | a page of entries from a search within one page |
 | `getAlbum` | `{ albumId, cursor? }` | `{ album, tracks }`, tracks being a page |
 | `getTrack` | `{ trackId }` | one track with all the details known |
 | `preview` | `{ trackId }` | an audio source |

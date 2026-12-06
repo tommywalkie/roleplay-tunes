@@ -1,37 +1,24 @@
-import type { Downloader } from '@dnd/shared';
-import { Clock, Disc3, Search, type LucideIcon } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import type { Downloader, SourcePageInfo } from '@dnd/shared';
+import { Music } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router';
-import { useDownloaderAlbums, useDownloaderLatest, useDownloaderSearch } from '../api/downloaders';
+import { useDownloaderPage, useDownloaderPageSearch } from '../api/downloaders';
 import {
   BrowseRow,
-  FEATURE_FUNCTIONS,
-  featurePath,
   itemsOf,
   Listing,
   ListingPager,
-  SOURCE_FEATURES,
+  pagePath,
   sourcePath,
   useListing,
   useSource,
   useTrackRows,
-  type ListingState,
-  type SourceFeature,
 } from '../components/Discover';
 import { FALLBACK_ICONS } from '../components/kinds';
 import { Page, QueryGate } from '../components/Page';
 import { Button, EmptyState, SearchField } from '../components/ui';
 import { useI18n } from '../i18n';
-import type { MessageKey } from '../i18n/en';
 
-const FEATURE_ITEMS: Record<
-  SourceFeature,
-  { label: MessageKey; hint: MessageKey; icon: LucideIcon }
-> = {
-  latest: { label: 'discover.feature.latest', hint: 'discover.feature.latest.hint', icon: Clock },
-  albums: { label: 'discover.feature.albums', hint: 'discover.feature.albums.hint', icon: Disc3 },
-  search: { label: 'discover.feature.search', hint: 'discover.feature.search.hint', icon: Search },
-};
 
 /** The source named in the address, or the page that says it is missing. */
 function WithSource({ children }: { children: (source: Downloader) => ReactNode }) {
@@ -48,34 +35,61 @@ function WithSource({ children }: { children: (source: Downloader) => ReactNode 
   );
 }
 
+/** A page's name or description in the app's language, falling back to English, then its id. */
+const localized = (text: Record<string, string> | undefined, locale: string, fallback: string) =>
+  text?.[locale] ?? text?.en ?? fallback;
+
 /**
- * One source of Discover: what it offers, one row each (what it added last, its albums, a
- * search), as its plugin exports them. Each goes into its own page, which holds only its list.
+ * A listing's remembered page (sessionStorage, `listing-page:<key>`) is kept only while the
+ * reader stays within this source: leaving it for Discover, the library or anywhere else
+ * forgets them, so the next visit starts at the top.
+ */
+function useForgetListingPagesOnLeave(sourceId: string) {
+  useEffect(
+    () => () => {
+      if (window.location.pathname.startsWith(`/discover/sources/${sourceId}`)) return;
+      for (const key of Object.keys(sessionStorage)) {
+        if (key.startsWith('listing-page:') && key.includes(`:${sourceId}`)) {
+          sessionStorage.removeItem(key);
+        }
+      }
+    },
+    [sourceId],
+  );
+}
+
+/**
+ * One source of Discover: its pages, one row each. Each goes into its own page under the
+ * source, which holds only its list.
  */
 export function SourcePage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  useForgetListingPagesOnLeave(useParams().id ?? '');
   return (
     <WithSource>
       {(source) => {
-        const offered = SOURCE_FEATURES.filter((f) =>
-          source.functions.includes(FEATURE_FUNCTIONS[f]),
-        );
+        const guide = localized(source.guide, locale, '');
         return (
-          <Page title={source.name} parent={{ label: t('discover.title'), to: '/discover' }}>
-            {offered.length === 0 ? (
+          <Page
+            title={source.name}
+            description={guide || undefined}
+            parent={{ label: t('discover.title'), to: '/discover' }}
+          >
+            {source.pages.length === 0 ? (
               <EmptyState icon={FALLBACK_ICONS.sound} title={t('discover.noFeatures')} />
             ) : (
               <ul
                 aria-label={t('discover.features')}
                 className="flex max-w-[1040px] flex-col overflow-hidden rounded-[16px] border border-line bg-card"
               >
-                {offered.map((feature) => (
+                {source.pages.map((page) => (
                   <BrowseRow
-                    key={feature}
-                    name={t(FEATURE_ITEMS[feature].label)}
-                    description={t(FEATURE_ITEMS[feature].hint)}
-                    fallback={FEATURE_ITEMS[feature].icon}
-                    to={featurePath(source.id, feature)}
+                    key={page.id}
+                    name={localized(page.name, locale, page.id)}
+                    description={localized(page.description, locale, '')}
+                    illustration={page.illustration}
+                    fallback={Music}
+                    to={pagePath(source.id, page.id)}
                   />
                 ))}
               </ul>
@@ -87,140 +101,77 @@ export function SourcePage() {
   );
 }
 
-/** One feature of a source on its own page: its list, and nothing else. */
-export function SourceFeaturePage({ feature }: { feature: SourceFeature }) {
+/** One page of a source, from the address: what the page lists, and a search within it. */
+export function SourcePageBrowse() {
   const { t } = useI18n();
+  const { page } = useParams();
+  useForgetListingPagesOnLeave(useParams().id ?? '');
   return (
     <WithSource>
-      {(source) =>
-        source.functions.includes(FEATURE_FUNCTIONS[feature]) ? (
-          feature === 'search' ? (
-            <SearchFeature key={source.id} source={source} />
-          ) : (
-            <BrowseFeature key={`${source.id}:${feature}`} source={source} feature={feature} />
-          )
-        ) : (
-          <FeatureFrame source={source} feature={feature}>
-            <EmptyState icon={FALLBACK_ICONS.sound} title={t('discover.featureMissing')} />
-          </FeatureFrame>
-        )
-      }
+      {(source) => {
+        const found = source.pages.find((entry) => entry.id === page);
+        if (!source.functions.includes('listPage') || !found) {
+          return (
+            <Page title={source.name} parent={{ label: t('discover.title'), to: '/discover' }}>
+              <EmptyState icon={FALLBACK_ICONS.sound} title={t('discover.featureMissing')} />
+            </Page>
+          );
+        }
+        return <PageBrowse key={`${source.id}:${found.id}`} source={source} page={found} />;
+      }}
     </WithSource>
   );
 }
 
-/** The frame of a feature page: under its source, titled with the feature. */
-function FeatureFrame({
-  source,
-  feature,
-  bar,
-  children,
-}: {
-  source: Downloader;
-  feature: SourceFeature;
-  bar?: ReactNode;
-  children: ReactNode;
-}) {
-  const { t } = useI18n();
-  return (
-    <Page
-      title={t(FEATURE_ITEMS[feature].label)}
-      description={t(FEATURE_ITEMS[feature].hint)}
-      parent={{ label: source.name, to: sourcePath(source.id) }}
-      bar={bar}
-    >
-      {children}
-    </Page>
-  );
-}
-
-/** What the source lists by itself: what it added last, or its albums. */
-function BrowseFeature({ source, feature }: { source: Downloader; feature: 'latest' | 'albums' }) {
-  const { t } = useI18n();
-  const latest = useDownloaderLatest(source.id, feature === 'latest');
-  const albums = useDownloaderAlbums(source.id, feature === 'albums');
-  const data = feature === 'latest' ? latest : albums;
-  const listing = useListing(itemsOf(data), `${feature}:${source.id}`, data);
-  return (
-    <FeatureList
-      source={source}
-      feature={feature}
-      listing={listing}
-      label={t(FEATURE_ITEMS[feature].label)}
-    />
-  );
-}
-
-/** A search of the source. The words live in the address, so coming back keeps them. */
-function SearchFeature({ source }: { source: Downloader }) {
-  const { t } = useI18n();
+/** A page of a source: its listing, or the search within it once there are words in the address. */
+function PageBrowse({ source, page }: { source: Downloader; page: SourcePageInfo }) {
+  const { t, locale } = useI18n();
   const [params, setParams] = useSearchParams();
   const query = params.get('q')?.trim() ?? '';
   const [text, setText] = useState(query);
-  const search = useDownloaderSearch(source.id, query);
-  const listing = useListing(itemsOf(search), `search:${source.id}:${query}`, search);
+  const name = localized(page.name, locale, page.id);
+  const pageDescription = localized(page.description, locale, '');
+  const listed = useDownloaderPage(source.id, page.id, query === '');
+  const searched = useDownloaderPageSearch(source.id, page.id, query);
+  const data = query === '' ? listed : searched;
+  const listing = useListing(itemsOf(data), `page:${source.id}:${page.id}:${query}`, data);
+  const rows = useTrackRows(source, name);
   const submit = (next: string) => setParams(next ? { q: next } : {}, { replace: true });
   return (
-    <FeatureList
-      source={source}
-      feature="search"
-      listing={listing}
-      label={t('discover.feature.search')}
-      top={
-        <form
-          className="flex min-w-0 items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit(text.trim());
-          }}
-        >
-          <SearchField
-            value={text}
-            onChange={(next) => {
-              setText(next);
-              if (!next.trim()) submit('');
-            }}
-            label={t('discover.searchPlaceholder')}
-            className="min-w-0 flex-1 md:max-w-[420px]"
-          />
-          <Button type="submit" variant="primary" disabled={!text.trim()}>
-            {t('discover.search')}
-          </Button>
-        </form>
-      }
-      showList={query !== ''}
-    />
-  );
-}
-
-function FeatureList({
-  source,
-  feature,
-  listing,
-  label,
-  top,
-  showList = true,
-}: {
-  source: Downloader;
-  feature: SourceFeature;
-  listing: ListingState;
-  /** The page's name, for the back link of an album opened from it. */
-  label: string;
-  top?: ReactNode;
-  showList?: boolean;
-}) {
-  const rows = useTrackRows(source, label);
-  return (
-    <FeatureFrame
-      source={source}
-      feature={feature}
-      bar={showList ? <ListingPager listing={listing} /> : undefined}
+    <Page
+      title={name}
+      parent={{ label: source.name, to: sourcePath(source.id) }}
+      bar={<ListingPager listing={listing} />}
     >
       <div className="flex max-w-[1040px] flex-col gap-5 pb-16 lg:pb-0">
-        {top}
-        {showList && <Listing listing={listing} renderItem={(item) => rows.row(item)} />}
+        {pageDescription && (
+          <p className="text-[14px] leading-5 text-ink-2">{pageDescription}</p>
+        )}
+        {source.functions.includes('searchPage') && (
+          <form
+            className="sticky top-0 z-10 flex min-w-0 items-center gap-2 py-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit(text.trim());
+            }}
+          >
+            <SearchField
+              value={text}
+              onChange={(next) => {
+                setText(next);
+                if (!next.trim()) submit('');
+              }}
+              label={t('discover.searchPlaceholder')}
+              className="min-w-0 flex-1 md:max-w-[420px]"
+            />
+            <Button type="submit" variant="primary" disabled={!text.trim()}>
+              {t('discover.search')}
+            </Button>
+          </form>
+        )}
+        <Listing listing={listing} renderItem={(item) => rows.row(item)} />
       </div>
       {rows.dialog}
-    </FeatureFrame>
+    </Page>
   );
 }

@@ -238,6 +238,9 @@ importers:
 
   packages/plugin-sdk:
     dependencies:
+      '@dnd/shared':
+        specifier: workspace:^
+        version: link:../shared
       zod:
         specifier: ^4.6.5
         version: 4.6.7
@@ -257,9 +260,6 @@ importers:
 
   packages/shared:
     dependencies:
-      '@dnd/plugin-sdk':
-        specifier: workspace:^
-        version: link:../plugin-sdk
       zod:
         specifier: ^4.6.5
         version: 4.6.7

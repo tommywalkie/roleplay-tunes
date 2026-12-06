@@ -8,7 +8,7 @@ import { PreviewProvider } from '../audio/previews';
 import { I18nProvider } from '../i18n';
 import { AlbumPage } from '../pages/AlbumPage';
 import { DiscoverPage } from '../pages/DiscoverPage';
-import { SourceFeaturePage, SourcePage } from '../pages/SourcePage';
+import { SourcePage, SourcePageBrowse } from '../pages/SourcePage';
 import { ToastProvider } from './Toasts';
 
 const json = (status: number, body: unknown) =>
@@ -56,6 +56,8 @@ function stubAudio() {
 
 // jsdom has no matchMedia; the menus keep one to choose between drop-down and panel.
 beforeEach(() => {
+  sessionStorage.clear();
+  window.history.pushState({}, '', '/');
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: true,
     media: query,
@@ -64,6 +66,9 @@ beforeEach(() => {
   }));
 });
 afterEach(() => vi.unstubAllGlobals());
+
+/** The one page every test source declares, unless it overrides `pages`. */
+const allPage = { id: 'all', name: { en: 'All' }, features: [], metadataFields: [] };
 
 const downloader = (over: Partial<Downloader> = {}): Downloader => ({
   id: 'src',
@@ -76,8 +81,11 @@ const downloader = (over: Partial<Downloader> = {}): Downloader => ({
   description: {},
   guide: {},
   cachePolicy: {},
-  features: [],
-  functions: ['latest'],
+  features: ['pages'],
+  functions: ['listPage', 'searchPage'],
+  pages: [allPage],
+  trackLicenses: [],
+  ready: true,
   ...over,
 });
 
@@ -92,7 +100,7 @@ const page = (items: DownloaderItem[], nextCursor?: string): DownloaderPage =>
   nextCursor ? { items, nextCursor } : { items };
 
 /** Discover and its pages, opened at `path` (a source's page unless told otherwise). */
-function renderDiscover(path = '/discover/sources/src/latest') {
+function renderDiscover(path = '/discover/sources/src/pages/all') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -105,9 +113,7 @@ function renderDiscover(path = '/discover/sources/src/latest') {
             <Routes>
               <Route path="/discover" element={<DiscoverPage />} />
               <Route path="/discover/sources/:id" element={<SourcePage />} />
-              <Route path="/discover/sources/:id/latest" element={<SourceFeaturePage feature="latest" />} />
-              <Route path="/discover/sources/:id/albums" element={<SourceFeaturePage feature="albums" />} />
-              <Route path="/discover/sources/:id/search" element={<SourceFeaturePage feature="search" />} />
+              <Route path="/discover/sources/:id/pages/:page" element={<SourcePageBrowse />} />
               <Route path="/discover/sources/:id/albums/:albumId" element={<AlbumPage />} />
             </Routes>
           </MemoryRouter>
@@ -128,12 +134,12 @@ describe('Discover', () => {
         downloader({ description: { en: 'Rain and storms', fr: 'Pluie et orages' } }),
         downloader({ id: 'two', name: 'Source Two', icon: 'https://two.example/icon.png' }),
       ),
-      '/api/downloaders/two/latest': () => json(200, page([track({ id: 'x', title: 'Wind howl' })])),
+      '/api/downloaders/two/pages/all': () => json(200, page([track({ id: 'x', title: 'Wind howl' })])),
     });
     const user = renderDiscover('/discover');
     const sources = await screen.findByRole('list', { name: 'Sources' });
     await within(sources).findByText('Source Two');
-    const rows = within(sources).getAllByRole('listitem');
+    const rows = within(sources).getAllByRole('link');
     expect(rows.map((row) => row.querySelector('.font-medium')?.textContent)).toEqual([
       'Public library',
       'Source One',
@@ -144,12 +150,12 @@ describe('Discover', () => {
     // A favicon is drawn whole, at the size of the line icons of the other rows.
     expect(rows[2].querySelector('img')).toHaveClass('size-5', 'object-contain');
     // Nothing is listed before the reader goes into a source.
-    expect(calls.some((c) => c.url.endsWith('/latest'))).toBe(false);
+    expect(calls.some((c) => c.url.endsWith('/pages/all'))).toBe(false);
 
-    await user.click(within(rows[2]).getByRole('button', { name: 'Browse Source Two' }));
+    await user.click(within(sources).getByRole('link', { name: 'Source Two' }));
     expect(await screen.findByRole('heading', { name: 'Source Two' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to Discover' })).toHaveAttribute('href', '/discover');
-    await user.click(screen.getByRole('button', { name: 'Browse Latest' }));
+    await user.click(screen.getByRole('link', { name: 'All' }));
     expect(await screen.findByText('Wind howl')).toBeInTheDocument();
   });
 
@@ -172,6 +178,59 @@ describe('Discover', () => {
     expect(row.querySelector('img')).toHaveAttribute('src', '/api/images/folder.webp');
   });
 
+  it('tags each source row with its kind and license tier, and the whole row goes into the source', async () => {
+    stubFetch({
+      '/api/downloaders': list(
+        downloader({ id: 'one', name: 'Source One', trackLicenses: ['CC0 1.0'] }),
+        downloader({ id: 'two', name: 'Source Two', trackLicenses: ['CC0 1.0', 'private-use'] }),
+        downloader({ id: 'three', name: 'Source Three', trackLicenses: [], ready: false }),
+        downloader({ id: 'local-1', name: 'Server music', kind: 'local', trackLicenses: ['CC BY 4.0', 'CC BY-SA 4.0'] }),
+      ),
+    });
+    const user = renderDiscover('/discover');
+    const sources = await screen.findByRole('list', { name: 'Sources' });
+    await within(sources).findByRole('link', { name: 'Server music' });
+    const rows = within(sources).getAllByRole('link');
+    expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual([
+      'Public library',
+      'Source One',
+      'Source Two',
+      'Source Three',
+      'Server music',
+    ]);
+    // The public library row has no kind pill: its name already says what it is.
+    expect(within(rows[0]).getAllByText('Public library')).toHaveLength(1);
+    expect(within(rows[0]).queryByText('Plugin')).not.toBeInTheDocument();
+    expect(within(rows[0]).queryByText('Local folder')).not.toBeInTheDocument();
+    // A plugin row: the kind pill, the ready pill, the experimental tag, and the license's label.
+    const one = within(rows[1]);
+    expect(one.getByText('Plugin')).toBeInTheDocument();
+    expect(one.getByText('Ready')).toBeInTheDocument();
+    expect(one.getByText('Experimental')).toBeInTheDocument();
+    expect(one.getByText('CC0 1.0')).toBeInTheDocument();
+    // A chevron says the row goes somewhere.
+    expect(rows[1].querySelector('svg.lucide-chevron-right')).not.toBeNull();
+    // Mixed open and copyrighted licenses: the "various" tier.
+    expect(within(rows[2]).getByText('Various licenses')).toBeInTheDocument();
+    // No declared licenses: no license pill at all; required keys missing: a "needs setup" pill.
+    const three = within(rows[3]);
+    expect(three.getByText('Plugin')).toBeInTheDocument();
+    expect(three.getByText('Needs setup')).toBeInTheDocument();
+    expect(three.queryByText(/licenses|Royalty-free|Copyrighted|CC0|CC BY/)).not.toBeInTheDocument();
+    // A local folder: its own kind pill, no ready or experimental tag; royalty-free tier.
+    const local = within(rows[4]);
+    expect(local.getByText('Local folder')).toBeInTheDocument();
+    expect(local.queryByText('Experimental')).not.toBeInTheDocument();
+    expect(local.queryByText('Ready')).not.toBeInTheDocument();
+    expect(local.queryByText('Needs setup')).not.toBeInTheDocument();
+    expect(local.getByText('Royalty-free')).toBeInTheDocument();
+
+    // The whole row goes into the source.
+    await user.click(within(sources).getByRole('link', { name: 'Source One' }));
+    expect(await screen.findByRole('heading', { name: 'Source One' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Discover' })).toHaveAttribute('href', '/discover');
+  });
+
   it('says so when the address names no loaded source', async () => {
     stubFetch({ '/api/downloaders': list(downloader()) });
     renderDiscover('/discover/sources/gone');
@@ -181,7 +240,7 @@ describe('Discover', () => {
   it('ends a track subtitle with its length and size, when the source gives them', async () => {
     stubFetch({
       '/api/downloaders': list(downloader()),
-      '/api/downloaders/src/latest': () =>
+      '/api/downloaders/src/pages/all': () =>
         json(
           200,
           page([
@@ -203,8 +262,8 @@ describe('Discover', () => {
 
   it('offers neither preview nor download when the plugin exports neither', async () => {
     stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['latest'] })),
-      '/api/downloaders/src/latest': () => json(200, page([track()])),
+      '/api/downloaders': list(downloader()),
+      '/api/downloaders/src/pages/all': () => json(200, page([track()])),
     });
     renderDiscover();
     await screen.findByText('Night rain');
@@ -215,8 +274,8 @@ describe('Discover', () => {
   it('previews a track through the server when the plugin exports preview', async () => {
     const played = stubAudio();
     stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['latest', 'preview'] })),
-      '/api/downloaders/src/latest': () => json(200, page([track({ id: 'a/b c' })])),
+      '/api/downloaders': list(downloader({ functions: ['listPage', 'searchPage', 'preview'] })),
+      '/api/downloaders/src/pages/all': () => json(200, page([track({ id: 'a/b c' })])),
     });
     const user = renderDiscover();
     await user.click(await screen.findByRole('button', { name: 'Listen to Night rain' }));
@@ -230,8 +289,8 @@ describe('Discover', () => {
   it('downloads a track with a POST carrying the listed track', async () => {
     const listed = track({ id: 'id/with slash', artists: 'Rainmaker', coverUrl: 'https://cdn.example/c.jpg' });
     const calls = stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['latest', 'download'] })),
-      '/api/downloaders/src/latest': () => json(200, page([listed])),
+      '/api/downloaders': list(downloader({ functions: ['listPage', 'searchPage', 'download'] })),
+      '/api/downloaders/src/pages/all': () => json(200, page([listed])),
       '/api/downloaders/src/tracks/id%2Fwith%20slash/download': () => json(201, { id: 'new-sound' }),
     });
     const user = renderDiscover();
@@ -252,20 +311,20 @@ describe('Discover', () => {
   it('offers Open on albums only when the plugin exports getAlbum', async () => {
     const items = [track({ id: 'al1', kind: 'album', title: 'Forest album' }), track()];
     stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['latest', 'preview'] })),
-      '/api/downloaders/src/latest': () => json(200, page(items)),
+      '/api/downloaders': list(downloader({ functions: ['listPage', 'searchPage', 'preview'] })),
+      '/api/downloaders/src/pages/all': () => json(200, page(items)),
     });
     renderDiscover();
     await screen.findByText('Forest album');
-    expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Forest album' })).not.toBeInTheDocument();
     // An album is never previewed itself.
     expect(screen.queryByRole('button', { name: 'Listen to Forest album' })).not.toBeInTheDocument();
   });
 
   it('opens an album on its own page, under its source, and lists its tracks', async () => {
     const calls = stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['latest', 'getAlbum', 'download'] })),
-      '/api/downloaders/src/latest': () =>
+      '/api/downloaders': list(downloader({ functions: ['listPage', 'searchPage', 'getAlbum', 'download'] })),
+      '/api/downloaders/src/pages/all': () =>
         json(200, page([track({ id: 'al/1', kind: 'album', title: 'Forest album' }), track()])),
       '/api/downloaders/src/albums/al%2F1': () =>
         json(200, {
@@ -275,19 +334,19 @@ describe('Discover', () => {
     });
     const user = renderDiscover();
     await screen.findByText('Forest album');
-    const opens = screen.getAllByRole('button', { name: 'Open' });
+    const opens = screen.getAllByRole('link', { name: 'Forest album' });
     expect(opens).toHaveLength(1);
     await user.click(opens[0]);
     expect(await screen.findByRole('heading', { name: 'Forest album' })).toBeInTheDocument();
     expect(await screen.findByText('Owl call')).toBeInTheDocument();
     expect(calls.map((c) => c.url)).toContain('/api/downloaders/src/albums/al%2F1');
-    await user.click(screen.getByRole('link', { name: 'Back to Latest' }));
+    await user.click(screen.getByRole('link', { name: 'Back to All' }));
     expect(await screen.findByText('Night rain')).toBeInTheDocument();
   });
 
   it('heads an album page with its artists, then its year and track count, not its title again', async () => {
     stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['latest', 'getAlbum'] })),
+      '/api/downloaders': list(downloader({ functions: ['listPage', 'searchPage', 'getAlbum'] })),
       '/api/downloaders/src/albums/al1': () =>
         json(200, {
           album: track({ id: 'al1', kind: 'album', title: 'Awesome Mix', artists: 'Various', year: '2014', trackCount: 12 }),
@@ -301,10 +360,15 @@ describe('Discover', () => {
     expect(screen.getAllByText('Awesome Mix')).toHaveLength(1);
   });
 
-  it('lists what the source offers, one row each, and lists nothing before one is chosen', async () => {
+  it('lists the source’s pages, one row each, and lists nothing before one is chosen', async () => {
     const calls = stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['latest', 'listAlbums', 'getAlbum'] })),
-      '/api/downloaders/src/albums': () =>
+      '/api/downloaders': list(
+        downloader({
+          functions: ['listPage', 'searchPage', 'getAlbum'],
+          pages: [allPage, { id: 'albums', name: { en: 'Albums' }, features: [], metadataFields: [] }],
+        }),
+      ),
+      '/api/downloaders/src/pages/albums': () =>
         json(200, page([track({ id: 'al1', kind: 'album', title: 'Cave album' })])),
       '/api/downloaders/src/albums/al1': () =>
         json(200, {
@@ -313,34 +377,127 @@ describe('Discover', () => {
         }),
     });
     const user = renderDiscover('/discover/sources/src');
-    const features = await screen.findByRole('list', { name: 'What this source offers' });
-    // No search row: this plugin exports no search.
+    const pages = await screen.findByRole('list', { name: 'What this source offers' });
     expect(
-      within(features)
-        .getAllByRole('listitem')
+      within(pages)
+        .getAllByRole('link')
         .map((row) => row.querySelector('.font-medium')?.textContent),
-    ).toEqual(['Latest', 'Albums']);
+    ).toEqual(['All', 'Albums']);
     expect(calls.some((c) => c.url.startsWith('/api/downloaders/src/'))).toBe(false);
 
-    await user.click(screen.getByRole('button', { name: 'Browse Albums' }));
+    await user.click(screen.getByRole('link', { name: 'Albums' }));
     expect(await screen.findByText('Cave album')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to Source One' })).toHaveAttribute(
       'href',
       '/discover/sources/src',
     );
-    expect(calls.some((c) => c.url === '/api/downloaders/src/latest')).toBe(false);
+    expect(calls.some((c) => c.url === '/api/downloaders/src/pages/all')).toBe(false);
 
     // An album goes back to the list it was opened from, not to another one.
-    await user.click(screen.getByRole('button', { name: 'Open' }));
+    await user.click(screen.getByRole('link', { name: 'Cave album' }));
     expect(await screen.findByText('Drip')).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: 'Back to Albums' }));
     expect(await screen.findByText('Cave album')).toBeInTheDocument();
   });
 
-  it('searches the source, and an album opened from the results comes back to them', async () => {
+  /** A source with the `pages` feature: named pages (with and without pictures) instead of the feature rows. */
+  const pagedSource = () =>
+    downloader({
+      functions: ['listPage', 'searchPage'],
+      features: ['pages'],
+      guide: { en: 'Mind the loud ones' },
+      pages: [
+        {
+          id: 'field',
+          name: { en: 'Field recordings', fr: 'Enregistrements de terrain' },
+          description: { en: 'Clips captured outside' },
+          features: [],
+          metadataFields: [],
+          illustration: { type: 'image', url: 'https://cdn.example/field.png' },
+        },
+        {
+          id: 'studio',
+          name: { en: 'Studio albums' },
+          features: [],
+          metadataFields: [],
+          illustration: { type: 'icon', iconId: 'lucide:disc-3', svg: '<svg><circle/></svg>' },
+        },
+        { id: 'plain', name: { en: 'Plain list' }, features: [], metadataFields: [] },
+      ],
+    });
+
+  it('shows one row per page of a source with pages, in the reader’s language, and no feature rows', async () => {
+
+    const calls = stubFetch({ '/api/downloaders': list(pagedSource()) });
+    const user = renderDiscover('/discover/sources/src');
+    // The source's guide heads its page, above the rows.
+    expect(await screen.findByText('Mind the loud ones')).toBeInTheDocument();
+    const features = await screen.findByRole('list', { name: 'What this source offers' });
+    const rows = within(features).getAllByRole('link');
+    expect(rows.map((row) => row.querySelector('.font-medium')?.textContent)).toEqual([
+      'Field recordings',
+      'Studio albums',
+      'Plain list',
+    ]);
+    expect(rows[0]).toHaveTextContent('Clips captured outside');
+    // A page's image illustration shows in its row, instead of the fallback icon.
+    expect(rows[0].querySelector('img')).toHaveAttribute('src', 'https://cdn.example/field.png');
+    expect(rows[0].querySelector('.svg-fill')).toBeNull();
+    // An icon illustration shows as its svg markup.
+    expect(rows[1].querySelector('img')).toBeNull();
+    expect(rows[1].querySelector('.svg-fill')?.innerHTML).toContain('<circle');
+    // A page without an illustration falls back to the music-note icon.
+    expect(rows[2].querySelector('img')).toBeNull();
+    expect(rows[2].querySelector('.svg-fill')).toBeNull();
+    expect(rows[2].querySelector('svg.lucide-music')).not.toBeNull();
+    // Nothing is listed before the reader goes into a page.
+    expect(calls.some((c) => c.url.startsWith('/api/downloaders/src/'))).toBe(false);
+
+    await user.click(screen.getByRole('link', { name: 'Field recordings' }));
+    expect(await screen.findByRole('heading', { name: 'Field recordings' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Source One' })).toHaveAttribute(
+      'href',
+      '/discover/sources/src',
+    );
+  });
+
+  it('renders a page of a source on its own route, listing it, and searching within it', async () => {
+
     const calls = stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['search', 'getAlbum'] })),
-      '/api/downloaders/src/search?q=cave': () =>
+      '/api/downloaders': list(pagedSource()),
+      '/api/downloaders/src/pages/field': () =>
+        json(200, page([track({ id: 'f1', title: 'Stream in the dark' })], 'next-2')),
+      '/api/downloaders/src/pages/field?cursor=next-2': () =>
+        json(200, page([track({ id: 'f2', title: 'Wind on wire' })])),
+      '/api/downloaders/src/pages/field/search?q=wind': () =>
+        json(200, page([track({ id: 'f3', title: 'Wind found' })])),
+    });
+    const user = renderDiscover('/discover/sources/src/pages/field');
+    expect(await screen.findByRole('heading', { name: 'Field recordings' })).toBeInTheDocument();
+    // The page's own description sits above the listing's search; the source's guide stays on
+    // the source's page, not here.
+    expect(await screen.findByText('Clips captured outside')).toBeInTheDocument();
+    expect(screen.queryByText('Mind the loud ones')).not.toBeInTheDocument();
+    expect(await screen.findByText('Stream in the dark')).toBeInTheDocument();
+    expect(calls.map((c) => c.url)).toContain('/api/downloaders/src/pages/field');
+
+    // Next on the last loaded page asks the same page for its next cursor.
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(await screen.findByText('Wind on wire')).toBeInTheDocument();
+    expect(calls.map((c) => c.url)).toContain('/api/downloaders/src/pages/field?cursor=next-2');
+
+    // Searching within the page goes through its own address.
+    await user.type(screen.getByRole('searchbox'), 'wind');
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    expect(await screen.findByText('Wind found')).toBeInTheDocument();
+    expect(calls.map((c) => c.url)).toContain('/api/downloaders/src/pages/field/search?q=wind');
+  });
+
+  it('searches within a page, and an album opened from the results comes back to them', async () => {
+    const calls = stubFetch({
+      '/api/downloaders': list(downloader({ functions: ['listPage', 'searchPage', 'getAlbum'] })),
+      '/api/downloaders/src/pages/all': () => json(200, page([track()])),
+      '/api/downloaders/src/pages/all/search?q=cave': () =>
         json(200, page([track({ id: 'al1', kind: 'album', title: 'Cave album' })])),
       '/api/downloaders/src/albums/al1': () =>
         json(200, {
@@ -348,47 +505,124 @@ describe('Discover', () => {
           tracks: page([track({ id: 'c1', title: 'Drip', albumId: 'al1' })]),
         }),
     });
-    const user = renderDiscover('/discover/sources/src');
-    await user.click(await screen.findByRole('button', { name: 'Browse Search' }));
-    await user.type(await screen.findByRole('searchbox'), 'cave');
+    const user = renderDiscover('/discover/sources/src/pages/all');
+    await screen.findByText('Night rain');
+    await user.type(screen.getByRole('searchbox'), 'cave');
     await user.click(screen.getByRole('button', { name: 'Search' }));
     expect(await screen.findByText('Cave album')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Open' }));
+    await user.click(screen.getByRole('link', { name: 'Cave album' }));
     expect(await screen.findByText('Drip')).toBeInTheDocument();
-    await user.click(screen.getByRole('link', { name: 'Back to Search' }));
+    await user.click(screen.getByRole('link', { name: 'Back to All' }));
     expect(await screen.findByText('Cave album')).toBeInTheDocument();
     expect(screen.getByRole('searchbox')).toHaveValue('cave');
-    expect(calls.filter((c) => c.url === '/api/downloaders/src/search?q=cave').length).toBeGreaterThan(0);
+    expect(calls.filter((c) => c.url === '/api/downloaders/src/pages/all/search?q=cave').length).toBeGreaterThan(0);
   });
 
-  it('asks for the next page with its cursor on Show more', async () => {
+  it('loads the next cursor with Next on the last loaded page, then disables it at the real end', async () => {
     const calls = stubFetch({
       '/api/downloaders': list(downloader()),
-      '/api/downloaders/src/latest': () => json(200, page([track()], 'next page/2')),
-      '/api/downloaders/src/latest?cursor=next%20page%2F2': () =>
+      '/api/downloaders/src/pages/all': () => json(200, page([track()], 'next page/2')),
+      '/api/downloaders/src/pages/all?cursor=next%20page%2F2': () =>
         json(200, page([track({ id: 't2', title: 'Thunder roll' })])),
     });
     const user = renderDiscover();
     await screen.findByText('Night rain');
-    await user.click(screen.getByRole('button', { name: 'Show more' }));
+    // One item loaded with a cursor left: the single page is partial, so Next stays enabled
+    // and asks the source for the next cursor before turning.
+    const next = screen.getByRole('button', { name: 'Next page' });
+    expect(next).toBeEnabled();
+    await user.click(next);
     expect(await screen.findByText('Thunder roll')).toBeInTheDocument();
     expect(screen.getByText('Night rain')).toBeInTheDocument();
-    expect(calls.map((c) => c.url)).toContain('/api/downloaders/src/latest?cursor=next%20page%2F2');
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument());
+    expect(calls.map((c) => c.url)).toContain('/api/downloaders/src/pages/all?cursor=next%20page%2F2');
+    // The second page had no cursor: the source is exhausted and Next disables.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled());
+  });
+
+  /** Keep jsdom's location in step with the memory router, as a real browser would. */
+  const go = async (url: string, click: () => Promise<void>) => {
+    window.history.pushState({}, '', url);
+    await click();
+  };
+
+  it('lands back on the listing page the reader left when returning from an item', async () => {
+    const items = Array.from({ length: 24 }, (_, i) => track({ id: `t${i + 1}`, title: `Track ${i + 1}` }));
+    items.push(track({ id: 'al1', kind: 'album', title: 'Forest album' }));
+    stubFetch({
+      '/api/downloaders': list(downloader({ functions: ['listPage', 'searchPage', 'getAlbum'] })),
+      '/api/downloaders/src/pages/all': () => json(200, page(items)),
+      '/api/downloaders/src/albums/al1': () =>
+        json(200, {
+          album: track({ id: 'al1', kind: 'album', title: 'Forest album' }),
+          tracks: page([track({ id: 'f1', title: 'Owl call', albumId: 'al1' })]),
+        }),
+    });
+    const user = renderDiscover();
+    window.history.pushState({}, '', '/discover/sources/src/pages/all');
+    // Page 1 of 2: twenty rows.
+    await screen.findByText('Track 1');
+    expect(screen.queryByText('Forest album')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(await screen.findByText('Forest album')).toBeInTheDocument();
+    expect(screen.queryByText('Track 1')).not.toBeInTheDocument();
+
+    // Into the album and back: still within the source, so the page is remembered.
+    await go('/discover/sources/src/albums/al1', () =>
+      user.click(screen.getByRole('link', { name: 'Forest album' })),
+    );
+    expect(await screen.findByRole('heading', { name: 'Forest album' })).toBeInTheDocument();
+    await go('/discover/sources/src/pages/all', () =>
+      user.click(screen.getByRole('link', { name: 'Back to All' })),
+    );
+    expect(await screen.findByText('Forest album')).toBeInTheDocument();
+    expect(screen.queryByText('Track 1')).not.toBeInTheDocument();
+  });
+
+  it('forgets the remembered listing page when the reader leaves the source', async () => {
+    const items = Array.from({ length: 25 }, (_, i) => track({ id: `t${i + 1}`, title: `Track ${i + 1}` }));
+    stubFetch({
+      '/api/downloaders': list(downloader()),
+      '/api/downloaders/src/pages/all': () => json(200, page(items)),
+    });
+    const user = renderDiscover();
+    window.history.pushState({}, '', '/discover/sources/src/pages/all');
+    await screen.findByText('Track 1');
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(await screen.findByText('Track 21')).toBeInTheDocument();
+    expect(sessionStorage.getItem('listing-page:page:src:all:')).toBe('1');
+
+    // Up to the source, still within it: remembered.
+    await go('/discover/sources/src', () =>
+      user.click(screen.getByRole('link', { name: 'Back to Source One' })),
+    );
+    // Out to Discover: the remembered pages of this source are forgotten.
+    await go('/discover', () => user.click(screen.getByRole('link', { name: 'Back to Discover' })));
+    expect(sessionStorage.getItem('listing-page:page:src:all:')).toBeNull();
+
+    // Back into the source and its listing: page 1 again.
+    await go('/discover/sources/src', () =>
+      user.click(screen.getByRole('link', { name: 'Source One' })),
+    );
+    await go('/discover/sources/src/pages/all', () =>
+      user.click(screen.getByRole('link', { name: 'All' })),
+    );
+    expect(await screen.findByText('Track 1')).toBeInTheDocument();
+    expect(screen.queryByText('Track 21')).not.toBeInTheDocument();
   });
 
   it('loads covers through the plugin only when it exports cover', async () => {
     const coverUrl = 'https://cdn.example/covers/a b.jpg?size=1';
     stubFetch({
       '/api/downloaders': list(
-        downloader({ id: 'proxied', name: 'Proxied', functions: ['latest', 'cover'] }),
-        downloader({ id: 'direct', name: 'Direct', functions: ['latest'] }),
+        downloader({ id: 'proxied', name: 'Proxied', functions: ['listPage', 'searchPage', 'cover'] }),
+        downloader({ id: 'direct', name: 'Direct' }),
       ),
-      '/api/downloaders/proxied/latest': () => json(200, page([track({ coverUrl })])),
-      '/api/downloaders/direct/latest': () => json(200, page([track({ id: 'd1', title: 'Direct rain', coverUrl })])),
+      '/api/downloaders/proxied/pages/all': () => json(200, page([track({ coverUrl })])),
+      '/api/downloaders/direct/pages/all': () => json(200, page([track({ id: 'd1', title: 'Direct rain', coverUrl })])),
     });
-    const user = renderDiscover('/discover/sources/proxied/latest');
+    const user = renderDiscover('/discover/sources/proxied/pages/all');
     const row = (await screen.findByText('Night rain')).closest('li')!;
     expect(row.querySelector('img')).toHaveAttribute(
       'src',
@@ -396,8 +630,8 @@ describe('Discover', () => {
     );
     await user.click(screen.getByRole('link', { name: 'Back to Proxied' }));
     await user.click(await screen.findByRole('link', { name: 'Back to Discover' }));
-    await user.click(await screen.findByRole('button', { name: 'Browse Direct' }));
-    await user.click(await screen.findByRole('button', { name: 'Browse Latest' }));
+    await user.click(await screen.findByRole('link', { name: 'Direct' }));
+    await user.click(await screen.findByRole('link', { name: 'All' }));
     const direct = (await screen.findByText('Direct rain')).closest('li')!;
     expect(direct.querySelector('img')).toHaveAttribute('src', coverUrl);
   });
@@ -435,8 +669,8 @@ describe('Discover download preview', () => {
 
   it('shows what the sound will get before saving, and posts nothing yet', async () => {
     const calls = stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['latest', 'download'] })),
-      '/api/downloaders/src/latest': () => json(200, page([listed])),
+      '/api/downloaders': list(downloader({ functions: ['listPage', 'searchPage', 'download'] })),
+      '/api/downloaders/src/pages/all': () => json(200, page([listed])),
     });
     const { dialog } = await openPreview();
     const box = within(dialog);
@@ -459,8 +693,8 @@ describe('Discover download preview', () => {
 
   it('says the sound will have no picture when the track has no cover', async () => {
     stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['latest', 'download'] })),
-      '/api/downloaders/src/latest': () => json(200, page([track()])),
+      '/api/downloaders': list(downloader({ functions: ['listPage', 'searchPage', 'download'] })),
+      '/api/downloaders/src/pages/all': () => json(200, page([track()])),
     });
     const { dialog } = await openPreview();
     expect(within(dialog).getByText(NO_COVER)).toBeInTheDocument();
@@ -479,8 +713,8 @@ describe('Discover download preview', () => {
       sizeBytes: 1405092,
     };
     const calls = stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['latest', 'download', 'getTrack'] })),
-      '/api/downloaders/src/latest': () => json(200, page([listed])),
+      '/api/downloaders': list(downloader({ functions: ['listPage', 'searchPage', 'download', 'getTrack'] })),
+      '/api/downloaders/src/pages/all': () => json(200, page([listed])),
       '/api/downloaders/src/tracks/t1': () => json(200, full),
       '/api/downloaders/src/tracks/t1/download': () => json(201, { id: 'new', name: 'Night rain (full)' }),
     });
@@ -510,8 +744,8 @@ describe('Discover download preview', () => {
 
   it('shows only the source under the title when neither size nor length is known', async () => {
     stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['latest', 'download'] })),
-      '/api/downloaders/src/latest': () => json(200, page([listed])),
+      '/api/downloaders': list(downloader({ functions: ['listPage', 'searchPage', 'download'] })),
+      '/api/downloaders/src/pages/all': () => json(200, page([listed])),
     });
     const { dialog } = await openPreview();
     expect(within(dialog).getByText('Source One')).toBeInTheDocument();
@@ -520,8 +754,8 @@ describe('Discover download preview', () => {
 
   it('closes on Cancel without saving anything', async () => {
     const calls = stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['latest', 'download'] })),
-      '/api/downloaders/src/latest': () => json(200, page([listed])),
+      '/api/downloaders': list(downloader({ functions: ['listPage', 'searchPage', 'download'] })),
+      '/api/downloaders/src/pages/all': () => json(200, page([listed])),
     });
     const { user, dialog } = await openPreview();
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
@@ -535,8 +769,8 @@ describe('Discover download preview', () => {
   it('closes at once on Save, downloads in the background, then says it is saved', async () => {
     const answer = deferred();
     const calls = stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['latest', 'download'] })),
-      '/api/downloaders/src/latest': () => json(200, page([listed])),
+      '/api/downloaders': list(downloader({ functions: ['listPage', 'searchPage', 'download'] })),
+      '/api/downloaders/src/pages/all': () => json(200, page([listed])),
       '/api/downloaders/src/tracks/t1/download': answer.route,
     });
     const { user, dialog } = await openPreview();
@@ -557,8 +791,8 @@ describe('Discover download preview', () => {
 
   it('says why when the download is refused, and offers it again', async () => {
     stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['latest', 'download'] })),
-      '/api/downloaders/src/latest': () => json(200, page([listed])),
+      '/api/downloaders': list(downloader({ functions: ['listPage', 'searchPage', 'download'] })),
+      '/api/downloaders/src/pages/all': () => json(200, page([listed])),
       '/api/downloaders/src/tracks/t1/download': () =>
         json(400, { error: { code: 'quota_exceeded', message: 'Storage limit reached' } }),
     });
@@ -573,8 +807,8 @@ describe('Discover download preview', () => {
     const first = deferred();
     const second = deferred();
     const calls = stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['latest', 'download'] })),
-      '/api/downloaders/src/latest': () =>
+      '/api/downloaders': list(downloader({ functions: ['listPage', 'searchPage', 'download'] })),
+      '/api/downloaders/src/pages/all': () =>
         json(200, page([track(), track({ id: 't2', title: 'Thunder roll' }), track({ id: 't3', title: 'Calm' })])),
       '/api/downloaders/src/tracks/t1/download': first.route,
       '/api/downloaders/src/tracks/t2/download': second.route,
@@ -601,8 +835,8 @@ describe('Discover download preview', () => {
     const first = deferred();
     const second = deferred();
     stubFetch({
-      '/api/downloaders': list(downloader({ functions: ['latest', 'download'] })),
-      '/api/downloaders/src/latest': () =>
+      '/api/downloaders': list(downloader({ functions: ['listPage', 'searchPage', 'download'] })),
+      '/api/downloaders/src/pages/all': () =>
         json(200, page([track(), track({ id: 't2', title: 'Thunder roll' })])),
       '/api/downloaders/src/tracks/t1/download': first.route,
       '/api/downloaders/src/tracks/t2/download': second.route,

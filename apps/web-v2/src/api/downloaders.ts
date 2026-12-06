@@ -37,19 +37,20 @@ function usePagedList(key: unknown[], url: string | null) {
   });
 }
 
-/** What the source added last. */
-export const useDownloaderLatest = (id: string | null, enabled: boolean) =>
-  usePagedList(['downloaders', id, 'latest'], id && enabled ? `${base(id)}/latest` : null);
-
-/** The source's albums. */
-export const useDownloaderAlbums = (id: string | null, enabled: boolean) =>
-  usePagedList(['downloaders', id, 'albums'], id && enabled ? `${base(id)}/albums` : null);
-
-/** A search of the source. Runs only once there is a query: the server paces the source. */
-export const useDownloaderSearch = (id: string | null, query: string) =>
+/** What one page of a source lists (its `pages` entry `page`). */
+export const useDownloaderPage = (id: string | null, page: string | null, enabled: boolean) =>
   usePagedList(
-    ['downloaders', id, 'search', query],
-    id && query.trim() ? `${base(id)}/search?q=${encodeURIComponent(query.trim())}` : null,
+    ['downloaders', id, 'page', page],
+    id && page && enabled ? `${base(id)}/pages/${encodeURIComponent(page)}` : null,
+  );
+
+/** A search within one page of a source. Runs only once there is a query. */
+export const useDownloaderPageSearch = (id: string | null, page: string | null, query: string) =>
+  usePagedList(
+    ['downloaders', id, 'page', page, 'search', query],
+    id && page && query.trim()
+      ? `${base(id)}/pages/${encodeURIComponent(page)}/search?q=${encodeURIComponent(query.trim())}`
+      : null,
   );
 
 /** One album and its tracks, page after page. */
@@ -140,6 +141,22 @@ export function useSetPluginEnv() {
         json: { env: input.env },
       }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: adminKey }),
+  });
+}
+
+/** Enables or disables a plugin (a server setting; the plugin folder is untouched). */
+export function useSetPluginEnabled() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; enabled: boolean }) =>
+      api<void>(`/api/admin/plugins/${encodeURIComponent(input.id)}/enabled`, {
+        method: 'PUT',
+        json: { enabled: input.enabled },
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: adminKey });
+      void qc.invalidateQueries({ queryKey: ['downloaders'] });
+    },
   });
 }
 

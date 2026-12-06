@@ -1,7 +1,7 @@
 import type { Downloader, DownloaderItem, Illustration } from '@dnd/shared';
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query';
-import { Check, Download, Play, Square, type LucideIcon } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Check, ChevronRight, Download, Play, Square, type LucideIcon } from 'lucide-react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { usePreviews } from '../audio/previews';
 import {
@@ -193,33 +193,37 @@ export function useListing(items: DownloaderItem[], resetKey: string, query: Lis
   const [list, setList] = useState<HTMLUListElement | null>(null);
   const rows = useFittedRows(list);
   const pages = usePages(items, resetKey, rows);
-  return { items, query, pages, setList };
+  // Turning to a page the loaded items don't fully cover, while the source has more, loads the
+  // next cursor first and turns only once it arrived: the page shown is complete, not a stub
+  // with a "show more" on it.
+  const setPage = useCallback(
+    (next: number, onTurned?: () => void) => {
+      if (query.hasNextPage && (next + 1) * pages.size > items.length) {
+        void query.fetchNextPage().then(() => pages.setPage(next, onTurned));
+      } else {
+        pages.setPage(next, onTurned);
+      }
+    },
+    [query, items.length, pages],
+  );
+  return { items, query, pages: { ...pages, setPage }, setList };
 }
 
 export type ListingState = ReturnType<typeof useListing>;
 
 /**
- * The pager of a listing, and a button that loads the next page from the source — shown only on
- * the last page loaded, so it never offers more while the reader still has pages in hand.
+ * The pager of a listing. Turning right past the loaded pages loads the next cursor from the
+ * source first (the pager spins while it does), so a partial page is never shown as a stub.
  */
-export function ListingPager({ listing: { pages, query } }: { listing: ListingState }) {
-  const { t } = useI18n();
-  const atEnd = pages.page >= pages.pageCount - 1;
+export function ListingPager({ listing: { items, pages, query } }: { listing: ListingState }) {
+  // No list charged at all (a plugin page's first load): no pager, not even "page 1 of 1".
+  if (items.length === 0 && query.isLoading) return null;
   return (
     <Pagination
       pages={pages}
       pinned
-      action={
-        query.hasNextPage && atEnd ? (
-          <Button
-            variant="secondary"
-            busy={query.isFetchingNextPage}
-            onClick={() => void query.fetchNextPage()}
-          >
-            {t('discover.more')}
-          </Button>
-        ) : undefined
-      }
+      canLoadMore={query.hasNextPage}
+      loadingMore={query.isFetchingNextPage}
     />
   );
 }
@@ -256,20 +260,9 @@ export const albumPath = (sourceId: string, albumId: string) =>
 /** Where a source opens: the list of what it offers. */
 export const sourcePath = (sourceId: string) => `/discover/sources/${encodeURIComponent(sourceId)}`;
 
-/** What a source offers to browse, each on its own page under the source. */
-export const SOURCE_FEATURES = ['latest', 'albums', 'search'] as const;
-export type SourceFeature = (typeof SOURCE_FEATURES)[number];
-
-/** The plugin function each feature needs. */
-export const FEATURE_FUNCTIONS: Record<SourceFeature, string> = {
-  latest: 'latest',
-  albums: 'listAlbums',
-  search: 'search',
-};
-
-/** Where one feature of a source opens. */
-export const featurePath = (sourceId: string, feature: SourceFeature) =>
-  `${sourcePath(sourceId)}/${feature}`;
+/** Where one page of a source (its `pages` entry) opens. */
+export const pagePath = (sourceId: string, pageId: string) =>
+  `${sourcePath(sourceId)}/pages/${encodeURIComponent(pageId)}`;
 
 /** The page an album was opened from, which its back link returns to. */
 export interface AlbumOrigin {
@@ -286,8 +279,51 @@ export function albumOriginOf(state: unknown): AlbumOrigin | null {
 }
 
 /**
+ * A pill shaped exactly like a category tag: a small icon plus a short label, for what kind of
+ * source a row is or what licenses its tracks carry.
+ */
+export function Pill({ icon, children }: { icon?: LucideIcon; children: ReactNode }) {
+  return (
+    <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-full bg-line px-2.5 text-[13px] leading-5 font-medium text-ink-2">
+      {icon && <Icon icon={icon} className="size-3.5 shrink-0" />}
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
+/** Licenses that are free to use and share, including non-commercial and no-derivative ones. */
+const OPEN_LICENSES = new Set([
+  'Pixabay Content License',
+  'CC0 1.0',
+  'CC BY 4.0',
+  'CC BY-SA 4.0',
+  'CC BY-NC 4.0',
+  'CC BY-NC-SA 4.0',
+  'CC BY-ND 4.0',
+  'CC BY-NC-ND 4.0',
+]);
+/** Licenses that keep the work under copyright: private use, or nothing recorded. */
+const COPYRIGHTED_LICENSES = new Set(['unknown', 'private-use']);
+
+/**
+ * The license tier of a source from its `trackLicenses`: one label when there is a single
+ * license, a tier when there are several, nothing when there are none.
+ */
+export function licenseTierOf(
+  trackLicenses: string[],
+): { tier: 'various' | 'copyrighted' | 'royaltyFree' } | { license: string } | null {
+  if (trackLicenses.length === 0) return null;
+  if (trackLicenses.length === 1) return { license: trackLicenses[0] };
+  const hasOpen = trackLicenses.some((license) => OPEN_LICENSES.has(license));
+  const hasCopyrighted = trackLicenses.some((license) => COPYRIGHTED_LICENSES.has(license));
+  if (hasOpen && hasCopyrighted) return { tier: 'various' };
+  if (hasCopyrighted) return { tier: 'copyrighted' };
+  return { tier: 'royaltyFree' };
+}
+
+/**
  * One row of a list of places to go into (Discover's sources, a source's features): its
- * picture, its name and what it holds, and a Browse button.
+ * picture, its name and what it holds. The whole row goes there; a chevron says so.
  */
 export function BrowseRow({
   name,
@@ -296,6 +332,7 @@ export function BrowseRow({
   illustration,
   fallback,
   to,
+  tags,
 }: {
   name: string;
   description?: string;
@@ -305,30 +342,37 @@ export function BrowseRow({
   illustration?: Illustration;
   fallback: LucideIcon;
   to: string;
+  /** Pills under the description: what kind of source this is, what licenses it lists. */
+  tags?: ReactNode;
 }) {
-  const { t } = useI18n();
   const navigate = useNavigate();
   return (
-    <li className="flex min-h-16 items-center gap-3 border-t border-line px-4 py-3 first:border-t-0 md:px-6">
+    <li
+      className="flex min-h-16 cursor-pointer items-center gap-3 px-3 py-2  hover:bg-line/40 md:px-6"
+      role="link"
+      tabIndex={0}
+      aria-label={name}
+      onClick={() => void navigate(to)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          void navigate(to);
+        }
+      }}
+    >
       {illustration && illustration.type !== 'none' ? (
         <Thumb value={illustration} fallback={fallback} size="size-11" className="shrink-0" />
       ) : (
         <Cover src={icon} fallback={fallback} fit="icon" />
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="truncate text-[15px] leading-5 font-medium text-ink">{name}</span>
         {description && (
           <span className="line-clamp-2 text-[13px] leading-5 text-ink-2">{description}</span>
         )}
+        {tags && <span className="flex flex-wrap gap-1.5">{tags}</span>}
       </div>
-      <Button
-        variant="secondary"
-        onClick={() => void navigate(to)}
-        aria-label={t('discover.browseSource', { name })}
-        className="shrink-0"
-      >
-        {t('discover.browse')}
-      </Button>
+      <Icon icon={ChevronRight} className="size-5 shrink-0 text-ink-3" />
     </li>
   );
 }
@@ -403,8 +447,31 @@ export function useTrackRows(source: Downloader, pageLabel: string) {
     const playing = heard?.phase === 'playing';
     const loading = heard?.phase === 'loading';
     const saved = savedIds.has(key);
+    // An album row is a full-row link, like the sources in Discover: no labeled button.
+    const openable = item.kind === 'album' && has('getAlbum');
+    const open = () => void navigate(albumPath(source.id, item.id), { state: { origin } });
     return (
-      <li key={item.id} className="flex min-h-16 items-center gap-3">
+      <li
+        key={item.id}
+        className={cx(
+          'flex min-h-16 items-center gap-3 px-4 py-3 md:px-6',
+          openable && 'cursor-pointer hover:bg-line/40',
+        )}
+        {...(openable
+          ? {
+              role: 'link',
+              tabIndex: 0,
+              'aria-label': item.title,
+              onClick: open,
+              onKeyDown: (e: React.KeyboardEvent) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  open();
+                }
+              },
+            }
+          : {})}
+      >
         <Cover
           src={coverSrc(source, item.coverUrl)}
           fallback={item.kind === 'album' ? FALLBACK_ICONS.mix : FALLBACK_ICONS.sound}
@@ -414,14 +481,7 @@ export function useTrackRows(source: Downloader, pageLabel: string) {
           {subtitle && <span className="truncate text-[12px] leading-4 text-ink-3">{subtitle}</span>}
         </div>
         {item.kind === 'album' ? (
-          has('getAlbum') && (
-            <Button
-              onClick={() => void navigate(albumPath(source.id, item.id), { state: { origin } })}
-              variant="secondary"
-            >
-              {t('discover.open')}
-            </Button>
-          )
+          openable && <Icon icon={ChevronRight} className="size-5 shrink-0 text-ink-3" />
         ) : (
           <>
             {has('preview') && (

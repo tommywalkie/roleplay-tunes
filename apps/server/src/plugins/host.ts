@@ -427,6 +427,19 @@ export function setPluginEnv(id: string, env: Record<string, string>): void {
   writeSetting(envKey(id), JSON.stringify(env));
 }
 
+// Whether an administrator enabled a plugin. A server setting: the plugin folder is untouched.
+
+const enabledKey = (id: string) => `plugin.${id}.enabled`;
+
+/** Whether the plugin is enabled; enabled unless an administrator disabled it. */
+export function pluginEnabled(id: string): boolean {
+  return readSetting(enabledKey(id)) !== 'false';
+}
+
+export function setPluginEnabled(id: string, enabled: boolean): void {
+  writeSetting(enabledKey(id), String(enabled));
+}
+
 // The registry.
 
 let registry: Plugin[] = [];
