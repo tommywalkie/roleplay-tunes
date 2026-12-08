@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { localeSchema, type Terms } from '@dnd/shared';
+import { KNOWN_LANGUAGES, localeSchema, type Terms } from '@dnd/shared';
 import { requireUser } from '../auth.js';
 import { invalid } from '../errors.js';
 import { acceptTerms, publicTerms } from '../terms.js';
@@ -37,7 +37,7 @@ export function termsRoutes(app: FastifyInstance) {
           type: 'object',
           required: ['locale'],
           properties: {
-            locale: { type: 'string', enum: ['en', 'fr'], description: 'The language' },
+            locale: { type: 'string', enum: [...KNOWN_LANGUAGES], description: 'The language' },
           },
         },
         response: { 200: termsResponse },

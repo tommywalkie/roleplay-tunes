@@ -4,7 +4,7 @@ import { usePlayer } from '../audio/player';
 import { Dialog } from '../components/Dialog';
 import { Button, cx, Field, TextInput } from '../components/ui';
 import { useI18n } from '../i18n';
-import type { MessageKey } from '../i18n/en';
+import type { MessageKey } from '../i18n/translations/en';
 
 const PRESETS: { label: MessageKey; min: number; max: number }[] = [
   { label: 'play.presetShort', min: 2, max: 8 },

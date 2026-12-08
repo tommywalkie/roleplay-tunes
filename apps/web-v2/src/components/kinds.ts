@@ -9,7 +9,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import type { MessageKey } from '../i18n/en';
+import type { MessageKey } from '../i18n/translations/en';
 
 /** Shown on a tile when no icon or image was chosen. */
 export const FALLBACK_ICONS = {

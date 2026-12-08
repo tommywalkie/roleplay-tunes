@@ -161,6 +161,7 @@ export const fr: Messages = {
   'profile.credits.hint':
     'Les jeux d’icônes, les polices et les bibliothèques sur lesquels repose cette app',
   'profile.privacy.hint': 'Ce que ce serveur conserve sur vous',
+  'profile.translations.hint': 'Les langues parlées par l’app et l’avancement de chaque traduction',
   'credits.title': 'Crédits',
   'credits.intro':
     'Roleplay Tunes repose sur les jeux d’icônes, les polices, les bibliothèques et les compétences d’agent open source ci-dessous, chacune sous sa propre licence. Merci à leurs auteurs.',
@@ -210,6 +211,18 @@ export const fr: Messages = {
   'privacy.contact.title': 'Contact',
   'privacy.contact.body':
     'Les messages envoyés via le formulaire de contact parviennent à la personne qui gère ce serveur, et ne sont conservés que pour y répondre. Utilisez-le pour toute question sur vos données.',
+
+  'translations.title': 'Traductions',
+  'translations.intro':
+    'Les langues parlées par cette app, et l’avancement de chaque traduction. Toute chaîne non traduite est affichée en anglais.',
+  'translations.level.not-supported': 'Pas encore supportée',
+  'translations.expand': 'Afficher les chaînes',
+  'translations.collapse': 'Masquer les chaînes',
+  'translations.key.translated': 'Traduite',
+  'translations.key.missing': 'Pas encore traduite',
+  'translations.key.ai': 'Traduite par IA',
+  'translations.key.englishDescription': 'Description en anglais',
+  'translations.notes': 'Notes du traducteur',
   'profile.admin': 'Administration',
   'profile.admin.hint': 'Utilisateurs, limites et inscriptions',
   'profile.credit': 'Développé avec ❤️ par',
@@ -577,6 +590,13 @@ export const fr: Messages = {
   'signup.toLogin': 'J’ai déjà un compte',
   'signup.passwordHint': 'Au moins 8 caractères',
 
+  'login.preview.tavern': 'Foule de taverne',
+  'login.preview.fireplace': 'Feu de cheminée',
+  'login.preview.mug': 'Chope sur la table',
+  'login.preview.door': 'Porte qui grince',
+  'login.preview.rain': 'Pluie sur le toit',
+  'login.preview.forest': 'Forêt de nuit',
+
   'nav.admin': 'Admin',
   'admin.title': 'Administration',
   'admin.disk': 'Disque du serveur',
@@ -618,6 +638,12 @@ export const fr: Messages = {
   'admin.terms.linkAddress': 'Adresse du lien',
   'admin.terms.link.invalid': 'Un lien doit commencer par http, https ou mailto',
   'admin.terms.preview': 'Aperçu',
+  'admin.languages': 'Langues',
+  'admin.languages.hint':
+    'Les langues dans lesquelles les règles du serveur peuvent être écrites. Les utilisateurs peuvent toujours utiliser l’app dans toute langue supportée',
+  'admin.languages.saved': 'Enregistré',
+  'admin.languages.toggle': 'Écrire les règles en {name}',
+  'admin.languages.planned': 'Prévue, pas encore supportée',
   'admin.users': 'Utilisateurs',
   'admin.users.hint': 'Chaque compte de ce serveur, du plus ancien au plus récent',
   'admin.contact': 'Messages',

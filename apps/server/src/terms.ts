@@ -10,7 +10,6 @@
 import sanitizeHtml from 'sanitize-html';
 import { eq } from 'drizzle-orm';
 import {
-  LOCALES,
   TERMS_ATTRIBUTES,
   TERMS_SCHEMES,
   TERMS_TAGS,
@@ -22,7 +21,7 @@ import {
 } from '@dnd/shared';
 import { db } from './db/index.js';
 import { users } from './db/schema.js';
-import { readSetting, writeSetting } from './settings.js';
+import { readSetting, ruleLanguages, writeSetting } from './settings.js';
 
 const ENABLED_KEY = 'termsEnabled';
 const UPDATED_KEY = 'termsUpdatedAt';
@@ -64,16 +63,12 @@ export function rulesOf(locale: Locale): string {
   return readSetting(RULES_KEY(locale)) ?? '';
 }
 
-/** Every language, as the administrator edits them. */
+/** Every language the administrator enabled for the rules, as they edit them. */
 export function adminTerms(): TermsAdmin {
   return {
     enabled: termsEnabled(),
     updatedAt: termsUpdatedAt(),
-    // Every language the contract lists, so the record is never partial.
-    rules: Object.fromEntries(LOCALES.map((locale) => [locale, rulesOf(locale)])) as Record<
-      Locale,
-      string
-    >,
+    rules: Object.fromEntries(ruleLanguages().map((locale) => [locale, rulesOf(locale)])),
   };
 }
 

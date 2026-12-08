@@ -81,7 +81,7 @@ describe('RulesCard', () => {
     await write(user, 'Keep the noise down, and bow to nobody');
 
     // Then French: switching must not lose what was written in English.
-    await user.click(await screen.findByRole('tab', { name: /Français/ }));
+    await user.selectOptions(await screen.findByRole('combobox', { name: /language of the rules/i }), 'fr');
     await write(user, 'Taisez-vous, et personne ne se lève');
     expect(canvas()).toHaveTextContent('personne ne se lève');
 
@@ -103,7 +103,7 @@ describe('RulesCard', () => {
     await screen.findByRole('toolbar');
 
     await write(user, 'Something else entirely');
-    await user.click(await screen.findByRole('tab', { name: /Français/ }));
+    await user.selectOptions(screen.getByRole('combobox', { name: /language of the rules/i }), 'fr');
     await write(user, 'Autre chose complètement');
 
     const reset = screen.getByRole('button', { name: 'Discard changes' });
@@ -116,10 +116,10 @@ describe('RulesCard', () => {
     expect(puts(calls)).toHaveLength(0);
 
     // Both texts are the saved ones again.
-    await user.click(screen.getByRole('tab', { name: /English/ }));
+    await user.selectOptions(screen.getByRole('combobox', { name: /language of the rules/i }), 'en');
     expect(canvas()).toHaveTextContent('Keep the noise down after midnight');
     expect(canvas()).not.toHaveTextContent('Something else entirely');
-    await user.click(screen.getByRole('tab', { name: /Français/ }));
+    await user.selectOptions(screen.getByRole('combobox', { name: /language of the rules/i }), 'fr');
     expect(canvas()).toHaveTextContent('Taisez-vous après minuit');
     expect(canvas()).not.toHaveTextContent('Autre chose complètement');
   });

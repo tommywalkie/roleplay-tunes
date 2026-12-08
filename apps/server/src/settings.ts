@@ -3,7 +3,15 @@
  *: a per-user override wins over the server default.
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { DEFAULT_LIMITS, LIMIT_KEYS, type LimitKey, type Limits, type Usage } from '@dnd/shared';
+import {
+  DEFAULT_LIMITS,
+  KNOWN_LANGUAGES,
+  LIMIT_KEYS,
+  type LimitKey,
+  type Limits,
+  type Locale,
+  type Usage,
+} from '@dnd/shared';
 import { db } from './db/index.js';
 import { appSettings, images, mixes, scenes, sounds, users } from './db/schema.js';
 
@@ -38,6 +46,36 @@ export function signupsOpen(): boolean {
 
 export function setSignupsOpen(open: boolean) {
   writeSetting('signupsOpen', String(open));
+}
+
+const LANGUAGES_KEY = 'rulesLanguages';
+
+/** The language the server rules are written in unless changed: English, the fallback language. */
+export const DEFAULT_RULE_LANGUAGES: Locale[] = ['en'];
+
+/**
+ * The languages the administrator enabled for the server rules. The stored value is
+ * re-validated on every read: a row that does not hold a non-empty list of known
+ * languages falls back to the default, so a corrupt row can never break the admin page.
+ */
+export function ruleLanguages(): Locale[] {
+  try {
+    const stored = JSON.parse(readSetting(LANGUAGES_KEY) ?? '') as unknown;
+    if (
+      Array.isArray(stored) &&
+      stored.length > 0 &&
+      stored.every((l) => typeof l === 'string' && (KNOWN_LANGUAGES as readonly string[]).includes(l))
+    ) {
+      return stored as Locale[];
+    }
+  } catch {
+    // Not JSON: fall through to the default.
+  }
+  return DEFAULT_RULE_LANGUAGES;
+}
+
+export function setRuleLanguages(languages: Locale[]) {
+  writeSetting(LANGUAGES_KEY, JSON.stringify(languages));
 }
 
 /** Limits applied to accounts that have no override. */

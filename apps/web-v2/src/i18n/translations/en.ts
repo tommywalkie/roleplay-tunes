@@ -152,6 +152,7 @@ export const en = {
   'changelog.roadmap': 'Roadmap',
   'profile.credits.hint': 'The icon sets, fonts and libraries this app is built on',
   'profile.privacy.hint': 'What this server keeps about you',
+  'profile.translations.hint': 'The languages the app speaks and how far each translation goes',
   'credits.title': 'Credits',
   'credits.intro':
     'Roleplay Tunes is built on the open source icon sets, fonts, libraries and agent skills below, each under its own licence. Thanks to their authors.',
@@ -200,6 +201,18 @@ export const en = {
   'privacy.contact.title': 'Contact',
   'privacy.contact.body':
     'Messages sent through the contact form reach whoever runs this server, and are kept only to reply. Use it for any question about your data.',
+
+  'translations.title': 'Translations',
+  'translations.intro':
+    'The languages this app speaks, and how far each translation goes. Anything not translated yet is shown in English.',
+  'translations.level.not-supported': 'Not supported yet',
+  'translations.expand': 'Show the strings',
+  'translations.collapse': 'Hide the strings',
+  'translations.key.translated': 'Translated',
+  'translations.key.missing': 'Not yet translated',
+  'translations.key.ai': 'Translated by AI',
+  'translations.key.englishDescription': 'English description',
+  'translations.notes': 'Translator notes',
   'profile.admin': 'Administration',
   'profile.admin.hint': 'Users, limits and sign-ups',
   'profile.credit': 'Made with ❤️ by',
@@ -565,6 +578,13 @@ export const en = {
   'signup.toLogin': 'I already have an account',
   'signup.passwordHint': 'At least 8 characters',
 
+  'login.preview.tavern': 'Tavern crowd',
+  'login.preview.fireplace': 'Fireplace',
+  'login.preview.mug': 'Mug on the table',
+  'login.preview.door': 'Door creak',
+  'login.preview.rain': 'Rain on the roof',
+  'login.preview.forest': 'Night forest',
+
   'nav.admin': 'Admin',
   'admin.title': 'Administration',
   'admin.disk': 'Server disk',
@@ -606,6 +626,12 @@ export const en = {
   'admin.terms.linkAddress': 'Address of the link',
   'admin.terms.link.invalid': 'Links must start with http, https or mailto',
   'admin.terms.preview': 'Preview',
+  'admin.languages': 'Languages',
+  'admin.languages.hint':
+    'The languages the server rules can be written in. Users can still use the app in any language it supports',
+  'admin.languages.saved': 'Saved',
+  'admin.languages.toggle': 'Write the rules in {name}',
+  'admin.languages.planned': 'Planned, not supported yet',
   'admin.users': 'Users',
   'admin.users.hint': 'Every account on this server, oldest first',
   'admin.contact': 'Messages',

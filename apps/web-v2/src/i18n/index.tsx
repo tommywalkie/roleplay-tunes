@@ -1,16 +1,28 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { LOCALES as SHARED_LOCALES, type Locale as SharedLocale } from '@dnd/shared';
+import { SUPPORTED_LOCALES, type AppLocale } from './manifests';
 import { ApiError } from '../api/client';
 import { STORAGE_PREFIX } from '../storageMigration';
-import { en, type MessageKey, type Messages } from './en';
-import { fr } from './fr';
+import { en, type MessageKey, type Messages } from './translations/en';
+import { es } from './translations/es';
+import { fr } from './translations/fr';
+import { it } from './translations/it';
+import { ja } from './translations/ja';
+import { zh } from './translations/zh';
 
 /** The languages the app speaks, and the ones the server rules are written in. */
-export const LOCALES = SHARED_LOCALES;
-export type Locale = SharedLocale;
-export const LOCALE_NAMES: Record<Locale, string> = { en: 'English', fr: 'Français' };
+export const LOCALES = SUPPORTED_LOCALES;
+export type Locale = AppLocale;
+export const LOCALE_NAMES: Record<Locale, string> = {
+  en: 'English',
+  fr: 'Français',
+  es: 'Español',
+  it: 'Italiano',
+  zh: '中文',
+  ja: '日本語',
+};
 
-const MESSAGES: Record<Locale, Messages> = { en, fr };
+// A supported language may leave keys out: they fall back to English.
+const MESSAGES: Record<Locale, Partial<Messages>> = { en, fr, es, it, zh, ja };
 const STORAGE_KEY = `${STORAGE_PREFIX}locale`;
 
 type Vars = Record<string, string | number>;
@@ -36,20 +48,26 @@ export interface I18n {
 function detectLocale(): Locale {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'en' || saved === 'fr') return saved;
+    if (SUPPORTED_LOCALES.includes(saved as Locale)) return saved as Locale;
   } catch {
     // Storage blocked: fall through to the browser language.
   }
-  return typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('fr')
-    ? 'fr'
-    : 'en';
+  const browser = typeof navigator !== 'undefined' ? navigator.language?.toLowerCase() ?? '' : '';
+  return SUPPORTED_LOCALES.find((l) => browser.startsWith(l)) ?? 'en';
 }
 
 function fill(text: string, vars?: Vars): string {
   return vars ? text.replace(/\{(\w+)\}/g, (m, k: string) => String(vars[k] ?? m)) : text;
 }
 
-const UNITS = { en: ['B', 'KB', 'MB', 'GB', 'TB'], fr: ['o', 'Ko', 'Mo', 'Go', 'To'] } as const;
+const UNITS = {
+  en: ['B', 'KB', 'MB', 'GB', 'TB'],
+  fr: ['o', 'Ko', 'Mo', 'Go', 'To'],
+  es: ['B', 'KB', 'MB', 'GB', 'TB'],
+  it: ['B', 'KB', 'MB', 'GB', 'TB'],
+  zh: ['B', 'KB', 'MB', 'GB', 'TB'],
+  ja: ['B', 'KB', 'MB', 'GB', 'TB'],
+} as const;
 
 export function formatBytes(n: number, locale: Locale): string {
   let value = Math.max(0, n);
@@ -70,6 +88,11 @@ export function formatDuration(sec: number): string {
   const m = Math.floor((total % 3600) / 60);
   const s = String(total % 60).padStart(2, '0');
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+
+/** The string for a key in a supported locale, falling back to English. */
+export function messageOf(locale: Locale, key: MessageKey): string {
+  return MESSAGES[locale]?.[key] ?? en[key] ?? key;
 }
 
 export function createI18n(locale: Locale, setLocale: (l: Locale) => void = () => {}): I18n {

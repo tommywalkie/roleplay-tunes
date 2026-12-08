@@ -2,7 +2,7 @@ import { LICENSE_MAX } from '@dnd/shared';
 import { useState } from 'react';
 import { Field, Select, TextInput } from '../components/ui';
 import { useI18n } from '../i18n';
-import type { MessageKey } from '../i18n/en';
+import type { MessageKey } from '../i18n/translations/en';
 
 /**
  * Options whose wording depends on the language are saved as a code and shown translated.

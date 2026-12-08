@@ -1,7 +1,7 @@
 import { ArrowDownUp, ArrowDownZA, ArrowUpAZ, CalendarClock, Check, Clock } from 'lucide-react';
 import { useState } from 'react';
 import { useI18n } from '../i18n';
-import type { MessageKey } from '../i18n/en';
+import type { MessageKey } from '../i18n/translations/en';
 import { Menu } from './Menu';
 import { IconButton } from './ui';
 

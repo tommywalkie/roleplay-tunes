@@ -660,7 +660,10 @@ export const NOTE_KINDS = [
 export type NoteKind = (typeof NOTE_KINDS)[number];
 
 /** Each kind's badge text, per language. */
-export const NOTE_KIND_LABELS: Record<Locale, Record<NoteKind, string>> = {
+/** Each kind's badge text, per language; `en` is always there and the others fall back to it. */
+export const NOTE_KIND_LABELS: { en: Record<NoteKind, string> } & Partial<
+  Record<Locale, Record<NoteKind, string>>
+> = {
   en: {
     feature: 'Feature',
     'quality-of-life': 'Quality of life',
@@ -670,6 +673,26 @@ export const NOTE_KIND_LABELS: Record<Locale, Record<NoteKind, string>> = {
     security: 'Security',
     administration: 'Administration',
     misc: 'Misc',
+  },
+  es: {
+    feature: 'Función',
+    'quality-of-life': 'Calidad de vida',
+    'bug-fix': 'Corrección',
+    design: 'Diseño',
+    system: 'Sistema',
+    security: 'Seguridad',
+    administration: 'Administración',
+    misc: 'Varios',
+  },
+  it: {
+    feature: 'Funzionalità',
+    'quality-of-life': 'Qualità della vita',
+    'bug-fix': 'Correzione',
+    design: 'Design',
+    system: 'Sistema',
+    security: 'Sicurezza',
+    administration: 'Amministrazione',
+    misc: 'Varie',
   },
   fr: {
     feature: 'Fonctionnalité',
@@ -706,10 +729,21 @@ export type PublicSettings = z.infer<typeof publicSettingsSchema>;
 
 // Locales and terms of service
 
-/** The languages the app speaks, and the ones an administrator writes the rules in. */
-export const LOCALES = ['en', 'fr'] as const;
-export const localeSchema = z.enum(LOCALES);
-export type Locale = (typeof LOCALES)[number];
+// The server only needs to know which languages exist: the translation manifests themselves
+// are web-only content and live in `apps/web-v2/src/i18n/manifests/`.
+
+/** Every language the app knows about, supported or only planned. */
+export const KNOWN_LANGUAGES = ['en', 'fr', 'es', 'it', 'zh', 'ja', 'pt', 'ru', 'ko'] as const;
+
+export const localeSchema = z.enum(KNOWN_LANGUAGES);
+export type Locale = (typeof KNOWN_LANGUAGES)[number];
+
+/** What an administrator saves as the server's rule languages: at least one, each a known language. */
+export const setLanguagesSchema = z
+  .object({ languages: z.array(localeSchema).min(1) })
+  .strict();
+
+export type SetLanguagesRequest = z.infer<typeof setLanguagesSchema>;
 
 /**
  * What the server rules may contain. The editor's toolbar and the server's sanitizer both
@@ -736,7 +770,7 @@ export const TERMS_SCHEMES = ['http', 'https', 'mailto'] as const;
 
 /** Sanitized HTML of one language, held in one settings row. */
 export const TERMS_RULES_MAX = 20_000;
-export const termsRulesSchema = z.record(localeSchema, z.string().max(TERMS_RULES_MAX));
+export const termsRulesSchema = z.partialRecord(localeSchema, z.string().max(TERMS_RULES_MAX));
 
 /** The rules as an administrator edits them: every language at once. */
 export const termsAdminSchema = z.object({

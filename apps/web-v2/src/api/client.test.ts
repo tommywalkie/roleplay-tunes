@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { illustrationChanges } from '../components/IllustrationField';
 import { storageRatio } from '../components/StorageMeter';
 import { createI18n, formatBytes, formatDuration } from '../i18n';
-import { en } from '../i18n/en';
-import { fr } from '../i18n/fr';
+import { en } from '../i18n/translations/en';
+import { fr } from '../i18n/translations/fr';
 import { makeMe } from '../test/fixtures';
 import { api, ApiError } from './client';
 

@@ -4,7 +4,7 @@ import { useSleepTimer } from '../audio/player';
 import { Dialog } from '../components/Dialog';
 import { Button, cx, Field, Icon, TextInput } from '../components/ui';
 import { useI18n } from '../i18n';
-import type { MessageKey } from '../i18n/en';
+import type { MessageKey } from '../i18n/translations/en';
 
 const STOP_PRESETS = [15, 30, 45, 60, 90];
 const FADE_PRESETS = [0, 1, 5, 10];

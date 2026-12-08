@@ -23,12 +23,14 @@ everything the user shares, to every signed-in user; without one, the initials s
 
 Profile picture (or initials), name, email, links to Settings and Admin, and sign out. On phones the main areas get a
 tab each; the desktop rail also lists Settings and Admin. Profile also offers the release notes
-again, the Credits dialog, and the "install the app" instructions.
+again, the Credits dialog, the translation progress dialog (see
+[`../../languages.md`](../../languages.md)), and the "install the app" instructions.
 
 ## Admin page
 
-Administrators only: server disk use, the sign-up toggle, default limits, and a user list with
-search. Per user: role, access, own limits, a password reset link, and delete. Contact messages,
+Administrators only: server disk use, the sign-up toggle, default limits, the rule languages
+(the languages the server rules can be written in, from the admin setting; every known
+language is listed with its manifest state), and a user list with search. Per user: role, access, own limits, a password reset link, and delete. Contact messages,
 when the server keeps them, are listed here (read/unread, delete).
 
 The plugins card lists every folder of the plugins folder in rows like Discover's sources: icon,

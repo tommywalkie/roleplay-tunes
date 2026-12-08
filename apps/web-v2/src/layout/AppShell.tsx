@@ -29,7 +29,7 @@ import { TermsDialog } from '../components/TermsDialog';
 import { ChangelogDialog } from '../components/ChangelogDialog';
 import { cx, Icon } from '../components/ui';
 import { useI18n } from '../i18n';
-import type { MessageKey } from '../i18n/en';
+import type { MessageKey } from '../i18n/translations/en';
 import { PlayerPanel } from '../player/PlayerPanel';
 
 interface NavItem {

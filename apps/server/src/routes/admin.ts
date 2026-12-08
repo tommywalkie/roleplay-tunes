@@ -4,8 +4,10 @@ import { join } from 'node:path';
 import { desc, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
+  KNOWN_LANGUAGES,
   roleSchema,
   setContactReadSchema,
+  setLanguagesSchema,
   setTermsSchema,
   TERMS_RULES_MAX,
   termsPreviewSchema,
@@ -21,7 +23,9 @@ import { invalid, parse } from '../errors.js';
 import {
   defaultLimits,
   overrideColumn,
+  ruleLanguages,
   setDefaultLimits,
+  setRuleLanguages,
   setSignupsOpen,
   signupsOpen,
   usageOf,
@@ -118,6 +122,11 @@ export function adminRoutes(app: FastifyInstance) {
                   mixItems: { type: 'integer' },
                 },
               },
+              languages: {
+                type: 'array',
+                items: { type: 'string', enum: [...KNOWN_LANGUAGES] },
+                description: 'The languages the server rules can be written in',
+              },
             },
           },
         },
@@ -125,7 +134,7 @@ export function adminRoutes(app: FastifyInstance) {
     },
     async (request) => {
       await requireAdmin(request);
-      return { signupsOpen: signupsOpen(), defaults: defaultLimits() };
+      return { signupsOpen: signupsOpen(), defaults: defaultLimits(), languages: ruleLanguages() };
     },
   );
 
@@ -154,6 +163,48 @@ export function adminRoutes(app: FastifyInstance) {
       const { open } = parse(z.object({ open: z.boolean() }), request.body);
       setSignupsOpen(open);
       return reply.code(204).send();
+    },
+  );
+
+  app.put(
+    '/api/admin/settings/languages',
+    {
+      schema: {
+        tags: ['admin'],
+        summary: 'Set the rule languages',
+        description:
+          'Lists the languages the server rules can be written in (at least one, each a known ' +
+          'language). Informative only: users can still use the app in any language it supports.',
+        security: [{ bearerAuth: [] }],
+        body: {
+          type: 'object',
+          required: ['languages'],
+          properties: {
+            languages: {
+              type: 'array',
+              minItems: 1,
+              items: { type: 'string', enum: [...KNOWN_LANGUAGES] },
+            },
+          },
+        },
+        response: {
+          200: {
+            type: 'object',
+            properties: {
+              languages: {
+                type: 'array',
+                items: { type: 'string', enum: [...KNOWN_LANGUAGES] },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (request) => {
+      await requireAdmin(request);
+      const { languages } = parse(setLanguagesSchema, request.body);
+      setRuleLanguages(languages);
+      return { languages: ruleLanguages() };
     },
   );
 
@@ -213,7 +264,8 @@ export function adminRoutes(app: FastifyInstance) {
       updatedAt: { type: 'string', format: 'date-time', nullable: true },
       rules: {
         type: 'object',
-        properties: { en: { type: 'string' }, fr: { type: 'string' } },
+        additionalProperties: { type: 'string' },
+        description: 'The saved rules of each enabled language',
       },
     },
   } as const;
@@ -280,7 +332,7 @@ export function adminRoutes(app: FastifyInstance) {
           type: 'object',
           required: ['locale', 'html'],
           properties: {
-            locale: { type: 'string', enum: ['en', 'fr'] },
+            locale: { type: 'string', enum: [...KNOWN_LANGUAGES] },
             html: { type: 'string' },
           },
         },

@@ -5,7 +5,8 @@ form and the credits. This doc is a spec: the rules below are the behavior the a
 
 ## Server rules (terms of service)
 
-One sanitized text per language, plus a version stamp that moves only when the text changes.
+One sanitized text per language the administrator enabled (an admin setting, English and
+French by default), plus a version stamp that moves only when the text changes.
 While the version on record is not current, the rules dialog blocks the board and can only be
 accepted or answered by signing out.
 

@@ -3,6 +3,7 @@ import {
   Award,
   ChevronRight,
   Download,
+  Languages,
   Lock,
   LogOut,
   Mail,
@@ -24,6 +25,7 @@ import { InstallDialog, runsInstalled } from '../components/InstallDialog';
 import { Avatar } from '../components/Avatar';
 import { PrivacyDialog } from '../components/PrivacyDialog';
 import { TermsDialog } from '../components/TermsDialog';
+import { TranslationsDialog } from '../components/TranslationsDialog';
 import { Button, ErrorNote, Icon } from '../components/ui';
 import { useI18n } from '../i18n';
 
@@ -34,7 +36,7 @@ export function ProfilePage({ me }: { me: Me }) {
   const [installing, setInstalling] = useState(false);
   const [reading, setReading] = useState(false);
   const [readingNotes, setReadingNotes] = useState(false);
-  const [open, setOpen] = useState<'credits' | 'contact' | 'privacy' | null>(null);
+  const [open, setOpen] = useState<'credits' | 'contact' | 'privacy' | 'translations' | null>(null);
   const terms = useTerms(locale);
   const notes = useChangelog(locale);
   // Nothing to read while the administrator has not written the rules for this language.
@@ -86,6 +88,12 @@ export function ProfilePage({ me }: { me: Me }) {
           hint={t('profile.privacy.hint')}
           onClick={() => setOpen('privacy')}
         />
+        <Row
+          icon={Languages}
+          title={t('translations.title')}
+          hint={t('profile.translations.hint')}
+          onClick={() => setOpen('translations')}
+        />
         {CONTACT_FORM_ENABLED && (
           <Row
             icon={Mail}
@@ -132,6 +140,7 @@ export function ProfilePage({ me }: { me: Me }) {
       {readingNotes && <ChangelogDialog onClose={() => setReadingNotes(false)} />}
       {open === 'credits' && <CreditsDialog onClose={() => setOpen(null)} />}
       {open === 'privacy' && <PrivacyDialog onClose={() => setOpen(null)} />}
+      {open === 'translations' && <TranslationsDialog onClose={() => setOpen(null)} />}
       {open === 'contact' && <ContactDialog me={me} onClose={() => setOpen(null)} />}
     </div>
   );

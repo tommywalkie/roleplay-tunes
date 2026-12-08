@@ -6,8 +6,8 @@ import { useSetAvatar, useUpdateMe } from '../api/hooks';
 import { Avatar } from '../components/Avatar';
 import { Page } from '../components/Page';
 import { StorageMeter } from '../components/StorageMeter';
-import { Button, ErrorNote, Field, Segmented, TextInput } from '../components/ui';
-import { LOCALE_NAMES, LOCALES, useI18n } from '../i18n';
+import { Button, ErrorNote, Field, Select, TextInput } from '../components/ui';
+import { LOCALE_NAMES, LOCALES, useI18n, type Locale } from '../i18n';
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -155,12 +155,18 @@ export function SettingsPage({ me }: { me: Me }) {
         </Card>
 
         <Card title={t('settings.language')}>
-          <Segmented
-            label={t('settings.language')}
+          <Select
+            aria-label={t('settings.language')}
             value={locale}
-            onChange={setLocale}
-            options={LOCALES.map((l) => ({ value: l, label: LOCALE_NAMES[l] }))}
-          />
+            onChange={(e) => setLocale(e.target.value as Locale)}
+            className="w-full"
+          >
+            {LOCALES.map((l) => (
+              <option key={l} value={l}>
+                {LOCALE_NAMES[l]}
+              </option>
+            ))}
+          </Select>
         </Card>
       </div>
     </Page>

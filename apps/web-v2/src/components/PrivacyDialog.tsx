@@ -1,7 +1,7 @@
 import { ChartColumn, Database, Send, ShieldCheck, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useI18n } from '../i18n';
-import type { MessageKey } from '../i18n/en';
+import type { MessageKey } from '../i18n/translations/en';
 import { Dialog } from './Dialog';
 import { Button, Icon } from './ui';
 

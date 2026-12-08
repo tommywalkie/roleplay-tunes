@@ -2,6 +2,7 @@ import type {
   ContactMessage,
   LimitKey,
   Limits,
+  Locale,
   Role,
   SetTermsRequest,
   TermsAdmin,
@@ -34,6 +35,8 @@ export type LimitOverrides = Record<LimitKey, number | null>;
 export interface AdminSettings {
   signupsOpen: boolean;
   defaults: Limits;
+  /** The languages the server rules can be written in. */
+  languages: Locale[];
 }
 
 export interface DiskSplit {
@@ -104,6 +107,15 @@ export const useSetSignups = () =>
 export const useSetDefaultLimits = () =>
   useAdminMutation((limits: Limits) =>
     api('/api/admin/settings/defaults', { method: 'PUT', json: { limits } }),
+  );
+
+/** Sets the languages the server rules can be written in. */
+export const useSetLanguages = () =>
+  useAdminMutation((languages: Locale[]) =>
+    api<{ languages: Locale[] }>('/api/admin/settings/languages', {
+      method: 'PUT',
+      json: { languages },
+    }),
   );
 
 /** Every language of the server rules, as saved. */

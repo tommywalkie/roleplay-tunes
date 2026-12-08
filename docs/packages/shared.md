@@ -14,3 +14,7 @@ It holds:
 - Small **shared helpers**: whether the server rules stand between the user and the board, an
   ordering of two `major.minor.patch` versions, the loop marker rules, a category's readable text
   colour, and the sanitizer allowlist.
+- The **known language codes** (`KNOWN_LANGUAGES`, `localeSchema`, `Locale` and the admin's
+  rule-language setting schema): the only language data the server needs. The translation
+  manifests themselves are web-only content and live in `apps/web-v2/src/i18n/manifests/`;
+  see [`../languages.md`](../languages.md).

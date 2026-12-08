@@ -1,6 +1,6 @@
 import { LIMIT_KEYS, MAX_LIMITS, type LimitKey, type Limits } from '@dnd/shared';
 import { useI18n, type I18n } from '../i18n';
-import type { MessageKey } from '../i18n/en';
+import type { MessageKey } from '../i18n/translations/en';
 import { Field, TextInput } from './ui';
 
 const MB = 1024 * 1024;

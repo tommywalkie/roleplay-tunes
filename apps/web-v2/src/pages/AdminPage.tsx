@@ -1,4 +1,12 @@
-import type { AdminLocalSource, AdminPlugin, ContactMessage, Limits, Me } from '@dnd/shared';
+import {
+  type AdminLocalSource,
+  type AdminPlugin,
+  type ContactMessage,
+  type Limits,
+  type Locale,
+  type Me,
+} from '@dnd/shared';
+import { LANGUAGE_MANIFESTS, SUPPORTED_LOCALES } from '../i18n/manifests';
 import {
   AudioLines,
   Check,
@@ -18,6 +26,7 @@ import {
   useAdminUsage,
   useAdminUsers,
   useSetDefaultLimits,
+  useSetLanguages,
   useSetMessageRead,
   useSetSignups,
   type AdminUser,
@@ -52,7 +61,7 @@ import { ContactMessageDialog } from '../editors/ContactMessageDialog';
 import { LocalSourceDialog } from '../editors/LocalSourceDialog';
 import { UserDialog } from '../editors/UserDialog';
 import { useI18n } from '../i18n';
-import type { MessageKey } from '../i18n/en';
+import type { MessageKey } from '../i18n/translations/en';
 
 /** The rules editor pulls in a whole rich-text engine: only the Admin page needs it. */
 const RulesCard = lazy(() =>
@@ -165,6 +174,85 @@ function DefaultsCard({ defaults }: { defaults: Limits }) {
           </Button>
           <span className="text-[13px] leading-5 text-ink-3" role="status">
             {save.isSuccess && t('admin.defaults.saved')}
+          </span>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+/**
+ * The languages the server rules can be written in. Every known language is listed with its
+ * state from the manifests; the checkboxes choose which ones the rules editor offers. This
+ * never stops a user from using the app in their own language.
+ */
+function LanguagesCard({ languages }: { languages: Locale[] | undefined }) {
+  const { t, errorText } = useI18n();
+  const save = useSetLanguages();
+  const [draft, setDraft] = useState<Locale[] | null>(null);
+  const current = draft ?? languages ?? [];
+
+  const toggle = (code: Locale) =>
+    setDraft(
+      current.includes(code) ? current.filter((l) => l !== code) : [...current, code],
+    );
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (current.length === 0) return;
+    save.mutate(current, { onSuccess: () => setDraft(null) });
+  };
+
+  return (
+    <Card title={t('admin.languages')} hint={t('admin.languages.hint')}>
+      <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+        {save.error && <ErrorNote>{errorText(save.error)}</ErrorNote>}
+        <ul className="flex flex-col">
+          {LANGUAGE_MANIFESTS.filter((m) =>
+            (SUPPORTED_LOCALES as readonly string[]).includes(m.code),
+          ).map((manifest) => {
+            const on = current.includes(manifest.code as Locale);
+            return (
+              <li key={manifest.code} className="border-t border-line first:border-t-0">
+                <label
+                  className="flex min-h-11 cursor-pointer items-center gap-3 py-2 text-[14px] leading-5"
+                >
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    onChange={() => toggle(manifest.code as Locale)}
+                    aria-label={t('admin.languages.toggle', { name: manifest.name })}
+                    className="size-4 shrink-0 accent-current"
+                  />
+                  <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+                    <span className="truncate font-medium">{manifest.name}</span>
+                    <span className="font-mono text-[12px] leading-4 text-ink-3">
+                      {manifest.code}
+                    </span>
+                  </span>
+                  {!manifest.supported && (
+                    <span className="shrink-0 text-[12px] leading-4 text-ink-3">
+                      {manifest.planned
+                        ? t('admin.languages.planned')
+                        : t('translations.level.not-supported')}
+                    </span>
+                  )}
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="flex items-center gap-3">
+          <Button
+            type="submit"
+            variant="primary"
+            busy={save.isPending}
+            disabled={draft === null || current.length === 0}
+          >
+            {t('common.save')}
+          </Button>
+          <span className="text-[13px] leading-5 text-ink-3" role="status">
+            {save.isSuccess && draft === null && t('admin.languages.saved')}
           </span>
         </div>
       </form>
@@ -549,6 +637,7 @@ export function AdminPage({ me }: { me: Me }) {
               <div className="flex flex-col gap-4">
                 <DiskCard disk={usage.data.current} />
                 <SignupsCard open={settings.data.signupsOpen} />
+                <LanguagesCard languages={settings.data.languages} />
               </div>
               <DefaultsCard defaults={settings.data.defaults} />
             </div>
