@@ -34,6 +34,7 @@ function usePagedList(key: unknown[], url: string | null) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor,
     enabled: url !== null,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -64,6 +65,7 @@ export function useDownloaderAlbum(id: string | null, albumId: string | null) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.tracks.nextCursor,
     enabled: Boolean(id && albumId),
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -73,6 +75,7 @@ export const useDownloaderTrack = (id: string | null, trackId: string | null) =>
     queryKey: ['downloaders', id, 'track', trackId],
     queryFn: () => api<DownloaderItem>(`${base(id!)}/tracks/${encodeURIComponent(trackId!)}`),
     enabled: Boolean(id && trackId),
+    refetchOnWindowFocus: false,
   });
 
 /** Saves a track as a new sound of the caller, exactly like an upload. */
