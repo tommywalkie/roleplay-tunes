@@ -259,14 +259,14 @@ export class Plugin {
   }
 
   /**
-   * How long a data function's result may be cached: the shortest of the manifest's `fetch` and
-   * `browse` policies (the result is only as fresh as the requests it was built from), or the
-   * default TTL when it sets neither.
+   * How long a data function's result may be cached: the longest of the manifest's `fetch` and
+   * `browse` policies (a listing is worth keeping a while), or the default TTL when it sets
+   * neither.
    */
   private resultTtl(): number {
     const policy = this.manifest?.cachePolicy;
     const set = [policy?.fetch, policy?.browse].filter((v): v is number => v !== undefined);
-    return set.length > 0 ? Math.min(...set) : config.cache.ttlSec;
+    return set.length > 0 ? Math.max(...set) : config.cache.ttlSec;
   }
 
   /**
