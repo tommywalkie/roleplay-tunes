@@ -9,7 +9,7 @@ A soundboard for tabletop game masters, made for a tablet or phone at the table.
 - Sounds, mixes and scenes can show an icon, an uploaded image, or an image already used on another item.
 - Sounds and mixes can be made **public**: everyone finds them in the Library and can add them to their own board without copying the file or using their storage. Only the owner can edit them; others set their own volume.
 - Accounts with per-user storage limits, and an admin page to manage users, limits and sign-ups.
-- Available in English, French, with AI t Spanish, Italian, Chinese and Japanese (more languages are planned: see Profile → Translations).
+- Available in English, French, with AI translations for Spanish, Italian, Chinese and Japanese (more languages are planned: see Profile → Translations).
 
 ## Project layout
 
