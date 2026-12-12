@@ -500,7 +500,7 @@ export function Pagination({
             // More pages may exist past the last loaded one: the count is not final yet.
             <>
               {t('pages.currentUnknown', { page: page + 1 })}{' '}
-              <span className="text-ink-3 ml-1">?</span>
+              <span className="ml-1 text-ink-3">?</span>
             </>
           ) : (
             t('pages.current', { page: page + 1, count: pageCount })

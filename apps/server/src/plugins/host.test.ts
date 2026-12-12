@@ -489,12 +489,12 @@ export default {
     expect(hits(path)).toBe(2);
   });
 
-  it('takes the shortest of the fetch and browse policies: browse 0 means no caching', async () => {
-    const p = await searcher('shortest', { cachePolicy: { fetch: 60, browse: 0 } });
+  it('takes the longest of the fetch and browse policies', async () => {
+    const p = await searcher('longest', { cachePolicy: { fetch: 60, browse: 0 } });
     const path = fresh();
     await p.call('searchPage', { url: `${server.url}${path}`, query: 'rain' });
     await p.call('searchPage', { url: `${server.url}${path}`, query: 'rain' });
-    expect(hits(path)).toBe(2);
+    expect(hits(path)).toBe(1);
   });
 
   it('takes the default TTL when the manifest sets no cachePolicy', async () => {
