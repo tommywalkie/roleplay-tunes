@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { localeSchema, type Changelog } from '@dnd/shared';
+import { KNOWN_LANGUAGES, localeSchema, type Changelog } from '@dnd/shared';
 import { requireUser } from '../auth.js';
 import { changelog } from '../changelog.js';
 import { invalid } from '../errors.js';
@@ -21,7 +21,7 @@ export function changelogRoutes(app: FastifyInstance) {
           type: 'object',
           required: ['locale'],
           properties: {
-            locale: { type: 'string', enum: ['en', 'fr'], description: 'The language' },
+            locale: { type: 'string', enum: [...KNOWN_LANGUAGES], description: 'The language' },
           },
         },
         response: {

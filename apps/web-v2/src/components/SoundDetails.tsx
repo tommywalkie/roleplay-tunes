@@ -10,7 +10,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
-import type { MessageKey } from '../i18n/en';
+import type { MessageKey } from '../i18n/translations/en';
 import { Icon } from './ui';
 
 /**

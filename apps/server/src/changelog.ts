@@ -13,7 +13,7 @@ import { eq } from 'drizzle-orm';
 import { marked } from 'marked';
 import {
   compareVersions,
-  LOCALES,
+  KNOWN_LANGUAGES,
   NOTE_KIND_LABELS,
   NOTE_KINDS,
   type Changelog,
@@ -39,7 +39,7 @@ function render(markdown: string, locale: Locale): string {
   const html = sanitizeRules(marked.parse(markdown, { async: false }));
   return html.replace(KIND_MARK, (whole, opening: string, kind: string) =>
     (NOTE_KINDS as readonly string[]).includes(kind)
-      ? `${opening}<span class="note-kind" data-kind="${kind}">${NOTE_KIND_LABELS[locale][kind as NoteKind]}</span> `
+      ? `${opening}<span class="note-kind" data-kind="${kind}">${(NOTE_KIND_LABELS[locale] ?? NOTE_KIND_LABELS.en)[kind as NoteKind]}</span> `
       : whole,
   );
 }
@@ -70,7 +70,7 @@ function entries(): Entry[] {
     const match = FILE.exec(name);
     if (!match) continue;
     const [, version, locale] = match as unknown as [string, string, Locale];
-    if (!LOCALES.includes(locale)) continue;
+    if (!(KNOWN_LANGUAGES as readonly string[]).includes(locale)) continue;
     const text = readFileSync(join(dir, name), 'utf8');
     const front = FRONT_MATTER.exec(text);
     const date = /^date:\s*(\S+)\s*$/m.exec(front?.[1] ?? '')?.[1] ?? '';
@@ -103,7 +103,7 @@ function roadmaps(): Partial<Record<Locale, string>> {
   const found: Partial<Record<Locale, string>> = {};
   for (const name of names) {
     const locale = ROADMAP_FILE.exec(name)?.[1] as Locale | undefined;
-    if (!locale || !LOCALES.includes(locale)) continue;
+    if (!locale || !(KNOWN_LANGUAGES as readonly string[]).includes(locale)) continue;
     const text = readFileSync(join(dir, name), 'utf8');
     const front = FRONT_MATTER.exec(text);
     const html = render(front ? text.slice(front[0].length) : text, locale);

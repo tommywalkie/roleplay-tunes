@@ -130,6 +130,7 @@ const ADMIN_ROUTES: RouteCase[] = [
   { method: 'GET', route: '/api/admin/settings' },
   { method: 'PUT', route: '/api/admin/settings/signups', body: { open: true } },
   { method: 'PUT', route: '/api/admin/settings/defaults', body: { limits: {} } },
+  { method: 'PUT', route: '/api/admin/settings/languages', body: { languages: ['en'] } },
   { method: 'GET', route: '/api/admin/settings/terms' },
   { method: 'PUT', route: '/api/admin/settings/terms', body: { enabled: true, rules: {} } },
   { method: 'POST', route: '/api/admin/settings/terms/preview', body: { locale: 'en', html: '' } },

@@ -19,31 +19,28 @@ import { CreditsDialog } from '../components/CreditsDialog';
 import { InstallDialog, runsInstalled } from '../components/InstallDialog';
 import { PrivacyDialog } from '../components/PrivacyDialog';
 import { TermsDialog } from '../components/TermsDialog';
-import { Button, cx, ErrorNote, Field, Lamp, Segmented, TextInput } from '../components/ui';
+import { TranslationsDialog } from '../components/TranslationsDialog';
+import { Button, cx, ErrorNote, Field, Lamp, Select, TextInput } from '../components/ui';
 import { LOCALES, LOCALE_NAMES, useI18n, type Locale } from '../i18n';
+import type { MessageKey } from '../i18n/translations/en';
 
 /** A still of the board, drawn in code: what the product is, before signing in. */
-const PREVIEW: { icon: LucideIcon; name: Record<Locale, string>; meta: string; on?: boolean }[] = [
-  { icon: Users, name: { en: 'Tavern crowd', fr: 'Foule de taverne' }, meta: '2:48', on: true },
-  { icon: Flame, name: { en: 'Fireplace', fr: 'Feu de cheminée' }, meta: '1:30', on: true },
-  { icon: Beer, name: { en: 'Mug on the table', fr: 'Chope sur la table' }, meta: '0:02' },
-  { icon: DoorOpen, name: { en: 'Door creak', fr: 'Porte qui grince' }, meta: '0:04' },
-  {
-    icon: CloudRain,
-    name: { en: 'Rain on the roof', fr: 'Pluie sur le toit' },
-    meta: '3:12',
-    on: true,
-  },
-  { icon: Trees, name: { en: 'Night forest', fr: 'Forêt de nuit' }, meta: '4:05' },
+const PREVIEW: { icon: LucideIcon; name: MessageKey; meta: string; on?: boolean }[] = [
+  { icon: Users, name: 'login.preview.tavern', meta: '2:48', on: true },
+  { icon: Flame, name: 'login.preview.fireplace', meta: '1:30', on: true },
+  { icon: Beer, name: 'login.preview.mug', meta: '0:02' },
+  { icon: DoorOpen, name: 'login.preview.door', meta: '0:04' },
+  { icon: CloudRain, name: 'login.preview.rain', meta: '3:12', on: true },
+  { icon: Trees, name: 'login.preview.forest', meta: '4:05' },
 ];
 
 function BoardPreview() {
-  const { locale } = useI18n();
+  const { t } = useI18n();
   return (
     <ul aria-hidden className="grid w-full max-w-[520px] grid-cols-3 gap-3">
       {PREVIEW.map(({ icon: Glyph, name, meta, on }) => (
         <li
-          key={name.en}
+          key={name}
           className={cx(
             'overflow-hidden rounded-[14px] border bg-card',
             on ? 'border-lamp/70' : 'border-line',
@@ -55,7 +52,7 @@ function BoardPreview() {
           <span className="flex flex-col gap-0.5 px-3 pb-3 pt-2.5">
             <span className="flex items-center gap-2">
               <Lamp on={Boolean(on)} />
-              <span className="truncate text-[14px] leading-5 font-medium">{name[locale]}</span>
+              <span className="truncate text-[14px] leading-5 font-medium">{t(name)}</span>
             </span>
             <span className="pl-4 font-mono text-[12px] leading-4 text-ink-3 tabular-nums">
               {meta}
@@ -87,6 +84,7 @@ export function LoginPage() {
   const [contacting, setContacting] = useState(false);
   const [termsView, setTermsView] = useState<null | 'agree' | 'read'>(null);
   const [privacy, setPrivacy] = useState(false);
+  const [translations, setTranslations] = useState(false);
   const [credits, setCredits] = useState(false);
   // The reader reached the foot of the rules, and then said so with the checkbox.
   const [readToEnd, setReadToEnd] = useState(false);
@@ -138,12 +136,17 @@ export function LoginPage() {
             saves: what language this screen, and the rules under it, are written in. It
             holds once the account opens, and survives a reload. */}
         <div className="self-end">
-          <Segmented
-            label={t('settings.language')}
-            value={locale}
-            onChange={setLocale}
-            options={LOCALES.map((l) => ({ value: l, label: LOCALE_NAMES[l] }))}
-          />
+          <Field label={t('settings.language')}>
+            {(id) => (
+              <Select id={id} value={locale} onChange={(e) => setLocale(e.target.value as Locale)}>
+                {LOCALES.map((l) => (
+                  <option key={l} value={l}>
+                    {LOCALE_NAMES[l]}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
         </div>
         <div className="my-auto flex flex-col gap-8">
           <div className="flex flex-col gap-2">
@@ -295,6 +298,9 @@ export function LoginPage() {
           <button type="button" onClick={() => setPrivacy(true)} className={LEGAL_LINK}>
             {t('privacy.title')}
           </button>
+          <button type="button" onClick={() => setTranslations(true)} className={LEGAL_LINK}>
+            {t('translations.title')}
+          </button>
           <button type="button" onClick={() => setCredits(true)} className={LEGAL_LINK}>
             {t('credits.title')}
           </button>
@@ -330,6 +336,7 @@ export function LoginPage() {
         <TermsDialog mode={{ kind: 'read' }} updating={false} onClose={() => setTermsView(null)} />
       )}
       {privacy && <PrivacyDialog onClose={() => setPrivacy(false)} />}
+      {translations && <TranslationsDialog onClose={() => setTranslations(false)} />}
       {credits && <CreditsDialog onClose={() => setCredits(false)} />}
 
       <div className="hidden items-center justify-center border-l border-line bg-deep p-12 lg:flex">

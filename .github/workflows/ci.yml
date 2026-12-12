@@ -28,6 +28,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
+      - run: pnpm check:i18n-keys
       # The server tests use an in-memory database and a throwaway folder. If any test wrote
       # to the development data folder instead, fail here rather than pollute a real database.
       - name: Tests left the development data untouched

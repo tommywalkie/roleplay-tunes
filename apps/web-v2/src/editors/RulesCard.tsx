@@ -1,11 +1,17 @@
-import { LOCALES, type Locale, type SetTermsRequest } from '@dnd/shared';
+import { type Locale, type SetTermsRequest } from '@dnd/shared';
+import { LANGUAGE_MANIFESTS, SUPPORTED_LOCALES } from '../i18n/manifests';
 import { Eye, RotateCcw } from 'lucide-react';
 import { useId, useState } from 'react';
-import { useAdminTerms, usePreviewTerms, useSetTerms } from '../api/admin';
-import { Button, cx, ErrorNote, Segmented, Spinner } from '../components/ui';
+import { useAdminSettings, useAdminTerms, usePreviewTerms, useSetTerms } from '../api/admin';
+import { Button, ErrorNote, Segmented, Select, Spinner } from '../components/ui';
 import { TermsDialog } from '../components/TermsDialog';
-import { LOCALE_NAMES, useI18n } from '../i18n';
+import { useI18n } from '../i18n';
 import { RulesEditor } from './RulesEditor';
+
+/** Every known language's own name, from the manifests. */
+const LANGUAGE_NAMES = Object.fromEntries(
+  LANGUAGE_MANIFESTS.map((m) => [m.code, m.name]),
+) as Record<Locale, string>;
 
 /** What a language's text holds, for the tab that shows it. */
 interface LanguageState {
@@ -28,12 +34,13 @@ const isBlank = (html: string) => html.replace(/<[^>]*>/g, '').trim() === '';
 export function RulesCard() {
   const { t, errorText, locale: uiLocale } = useI18n();
   const terms = useAdminTerms();
+  const settings = useAdminSettings();
   const save = useSetTerms();
   const previewRun = usePreviewTerms();
   // The draft holds what the admin typed, null while the saved text still stands.
   const [draft, setDraft] = useState<Partial<Record<Locale, string>> | null>(null);
   const [enabled, setEnabled] = useState<boolean | null>(null);
-  const [locale, setLocale] = useState<Locale>(LOCALES[0]);
+  const [tab, setTab] = useState<Locale | null>(null);
   // The preview text comes back sanitized, so it is what readers would get, not what was
   // typed. Held as text: closing drops it, opening again asks the server once more.
   const [preview, setPreview] = useState<string | null>(null);
@@ -52,17 +59,23 @@ export function RulesCard() {
     );
   }
 
-  const rules: Record<Locale, string> = { ...saved.rules, ...draft };
-  const state = (l: Locale): LanguageState => ({
-    empty: isBlank(rules[l]),
-    unsaved: rules[l] !== saved.rules[l],
-  });
+  // The languages the server rules can be written in come from the admin's own setting,
+  // narrowed to the supported ones: only those are selectable anywhere in the app.
+  const languages = (settings.data?.languages ?? (Object.keys(saved.rules) as Locale[])).filter(
+    (l) => (SUPPORTED_LOCALES as readonly string[]).includes(l),
+  );
+  const locale = tab ?? languages[0]!;
+  const rules: Partial<Record<Locale, string>> = { ...saved.rules, ...draft };
+  const state = (l: Locale): LanguageState => {
+    const text = rules[l] ?? '';
+    return { empty: isBlank(text), unsaved: text !== (saved.rules[l] ?? '') };
+  };
   const on = enabled ?? saved.enabled;
-  const dirty = enabled !== null || LOCALES.some((l) => state(l).unsaved);
+  const dirty = enabled !== null || languages.some((l) => state(l).unsaved);
 
   const showPreview = () =>
     previewRun.mutate(
-      { locale, html: rules[locale] },
+      { locale, html: rules[locale] ?? '' },
       { onSuccess: (result) => setPreview(result.html) },
     );
 
@@ -76,12 +89,6 @@ export function RulesCard() {
         setEnabled(null);
       },
     });
-  };
-
-  // Two labels, so arrow keys move between them: the whole strip is one control.
-  const moveTab = (step: number) => {
-    const at = LOCALES.indexOf(locale);
-    setLocale(LOCALES[(at + step + LOCALES.length) % LOCALES.length]!);
   };
 
   return (
@@ -104,65 +111,33 @@ export function RulesCard() {
         {save.isError && <ErrorNote>{errorText(save.error)}</ErrorNote>}
 
         <RulesEditor
-          label={LOCALE_NAMES[locale]}
+          label={LANGUAGE_NAMES[locale]}
           panelId={panelId}
           panelLabelledBy={`${panelId}-${locale}`}
-          value={rules[locale]}
+          value={rules[locale] ?? ''}
           // Only the language on screen: `rules` below already fills the others from what
           // is saved, so every language keeps its own draft while the admin works through
           // them, and one save carries them all.
           onChange={(html) => setDraft((d) => ({ ...d, [locale]: html }))}
           tabs={
-            // No bar of its own: the chips sit on the card and the box below carries the
-            // border, so the chosen language reads as the one the box is showing.
-            <div
-              role="tablist"
-              aria-label={t('admin.terms.language')}
-              className="flex items-stretch gap-1"
-            >
-              {LOCALES.map((l) => {
-                const active = l === locale;
-                const { empty, unsaved } = state(l);
-                return (
-                  <button
-                    key={l}
-                    type="button"
-                    role="tab"
-                    id={`${panelId}-${l}`}
-                    aria-selected={active}
-                    aria-controls={panelId}
-                    onClick={() => setLocale(l)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'ArrowRight') {
-                        e.preventDefault();
-                        moveTab(1);
-                      } else if (e.key === 'ArrowLeft') {
-                        e.preventDefault();
-                        moveTab(-1);
-                      }
-                    }}
-                    className={cx(
-                      'flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-[8px] bg-raised px-3 text-[13px] leading-5 transition-colors duration-150 sm:flex-none sm:px-4',
-                      active
-                        ? 'text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]'
-                        : cx(
-                            'bg-raised/40 hover:bg-raised hover:text-ink',
-                            empty ? 'text-ink-3' : 'text-ink-2',
-                          ),
-                    )}
-                  >
-                    {/* Unsaved work, in the neutral ramp: the lamp is reserved for sound. */}
-                    {unsaved && (
-                      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-ink" />
-                    )}
-                    <span className="truncate">{LOCALE_NAMES[l]}</span>
-                    <span className="sr-only">
-                      {unsaved && t('admin.terms.unsaved')}
-                      {empty && !unsaved && t('admin.terms.blank')}
-                    </span>
-                  </button>
-                );
-              })}
+            // One dropdown, not a row of chips: with every known language enabled the row
+            // overflows a phone, and the platform's own select stays usable at any width.
+            // Constrain the wrapper, not the select: the chevron is positioned against the
+            // wrapper span, so sizing the inner field alone detaches it (desktop bug).
+            <div className="w-full sm:w-64">
+              <Select
+                aria-label={t('admin.terms.language')}
+                value={locale}
+                onChange={(e) => setTab(e.target.value as Locale)}
+                className="w-full"
+              >
+                {languages.map((l) => (
+                  <option key={l} value={l}>
+                    {LANGUAGE_NAMES[l]}
+                    {state(l).unsaved ? ` (${t('admin.terms.unsaved').trim()})` : ''}
+                  </option>
+                ))}
+              </Select>
             </div>
           }
         />

@@ -23,7 +23,7 @@ bundle.
 | Reusable components | `src/components/` |
 | Editors | `src/editors/` |
 | Pages | `src/pages/` |
-| Text keys | `src/i18n/` (`en.ts` is the source, `fr.ts` mirrors it) |
+| Text keys and translation manifests | `src/i18n/` (`translations/en.ts` is the source, `manifests/` holds `keys.json` and `languages/`) |
 | Test fixtures | `src/test/` |
 
 ## Related docs

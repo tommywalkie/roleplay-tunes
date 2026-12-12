@@ -172,7 +172,8 @@ const routes = (): Record<string, () => Response> => ({
   '/api/admin/plugins': () => json(200, { plugins }),
   '/api/admin/plugins/archive/env': empty,
   '/api/admin/plugins/archive/enabled': empty,
-  '/api/admin/settings': () => json(200, { signupsOpen: false, defaults: makeMe().limits }),
+  '/api/admin/settings': () =>
+    json(200, { signupsOpen: false, defaults: makeMe().limits, languages: ['en', 'fr'] }),
   '/api/admin/usage': () =>
     json(200, {
       current: { audioBytes: 104857600, imageBytes: 10485760, databaseBytes: 1048576, freeBytes: 10737418240 },

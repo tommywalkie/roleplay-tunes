@@ -29,7 +29,9 @@ written, it applies; nothing is kept for history.
 - Temporary scripts and outputs go in `tmp/` at the repo root (gitignored), nowhere else.
 - Tests are written by a delegated subagent with precise instructions. If it stops on a quota,
   resume it rather than redo its work.
-- `apps/web-v2/src/i18n/en.ts` is the source of text keys; `fr.ts` must mirror it.
+- `apps/web-v2/src/i18n/translations/en.ts` is the source of text keys; the other message files
+  must mirror it. Each language's translation state lives in its manifest under
+  `apps/web-v2/src/i18n/manifests/languages/` — see [`languages.md`](languages.md).
 
 ## Commands (from the repo root)
 
@@ -94,5 +96,6 @@ editing it never shows the release notes again to anyone.
 | Server, content | [`apps/server/content.md`](apps/server/content.md) |
 | Server, downloader plugins; package `@dnd/plugin-sdk` | [`apps/server/plugins.md`](apps/server/plugins.md) |
 | Package `@dnd/shared` | [`packages/shared.md`](packages/shared.md) |
+| Languages and translation manifests | [`languages.md`](languages.md) |
 | Package `@dnd/audio-engine` | [`packages/audio-engine.md`](packages/audio-engine.md) |
 | Operations | [`ops/deployment.md`](ops/deployment.md) |

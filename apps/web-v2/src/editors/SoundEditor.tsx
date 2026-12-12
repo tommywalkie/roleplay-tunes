@@ -26,7 +26,7 @@ import { useToast } from '../components/Toasts';
 import { SOUND_DETAILS, type SoundMetaKey } from '../components/SoundDetails';
 import { Button, ErrorNote, Fader, Field, Percent, Segmented, TextInput } from '../components/ui';
 import { useI18n } from '../i18n';
-import type { MessageKey } from '../i18n/en';
+import type { MessageKey } from '../i18n/translations/en';
 import { EditorFooter } from './EditorFooter';
 import { LicenseField } from './LicenseField';
 import { LoopEditorDialog } from './LoopEditorDialog';
