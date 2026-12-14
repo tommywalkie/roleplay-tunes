@@ -8,6 +8,7 @@ import {
   resolveLoopSettings,
   updateMixSchema,
   type Access,
+  type CreateMixRequest,
   type Mix,
   type MixItem,
   type MixPlaylist,
@@ -323,7 +324,7 @@ function mixFor(userId: string, row: CountedMix, access: Access): Mix {
  * Turns the items of a request into rows: checks the limit, that the user can use each
  * sound and that it appears once, and fills missing settings from the sound's defaults.
  */
-function buildItems(user: UserRow, mixId: string, inputs: MixItemInput[]): ItemRow[] {
+export function buildItems(user: UserRow, mixId: string, inputs: MixItemInput[]): ItemRow[] {
   const limit = effectiveLimits(user).mixItems;
   if (inputs.length > limit) {
     throw new AppError(400, 'mix_items_limit', `A mix can hold at most ${limit} sounds`);
@@ -402,9 +403,77 @@ function buildItems(user: UserRow, mixId: string, inputs: MixItemInput[]): ItemR
   });
 }
 
-function replaceItems(mixId: string, rows: ItemRow[]) {
+export function replaceItems(mixId: string, rows: ItemRow[]) {
   db.delete(mixItems).where(eq(mixItems.mixId, mixId)).run();
   if (rows.length > 0) db.insert(mixItems).values(rows).run();
+}
+
+/** The mixes the user owns or added, as GET /api/mixes returns them. Reused by the AI chat tools. */
+export function listMixes(user: UserRow): Mix[] {
+  const added = addedMixIds(user.id);
+  const rows = db
+    .select(mixColumns)
+    .from(mixes)
+    .where(or(eq(mixes.ownerId, user.id), inArray(mixes.id, [...added])))
+    .orderBy(mixes.name)
+    .all();
+  const items = itemsByMix(rows.map((r) => r.id));
+  const playlists = playlistsByMix(rows.map((r) => r.id));
+  const sceneIds = sceneIdsByMix(user.id);
+  const names = ownerNames(rows.map((r) => r.ownerId));
+  const avatars = ownerAvatars(rows.map((r) => r.ownerId));
+  const volumes = mixVolumesOf(user.id);
+  const tags = tagsOfMany('mix', user.id, new Map(rows.map((r) => [r.id, r.ownerId])));
+  return rows.map((row) => {
+    const access: Access = row.ownerId === user.id ? 'owner' : 'added';
+    return toMix(row, items.get(row.id) ?? [], {
+      access,
+      ownerName: names.get(row.ownerId) ?? '',
+      ownerAvatarUrl: avatars.get(row.ownerId) ?? null,
+      sceneIds: sceneIds.get(row.id) ?? [],
+      volumes: access === 'owner' ? undefined : volumes.get(row.id),
+      playlists: playlists.get(row.id),
+      ...tags(row.id),
+    });
+  });
+}
+
+/** Creates a mix for the user, as POST /api/mixes does. Reused by the AI chat tools. */
+export function createMix(user: UserRow, body: CreateMixRequest): Mix {
+  const id = randomUUID();
+  const items = buildItems(user, id, body.items ?? []);
+  if (body.isPublic) assertAllPublic(items.map((i) => i.soundId), 'items');
+  const playlists = body.playlists ?? [];
+  checkPlaylists(user.id, body.kind ?? 'mix', body.isPublic ?? false, playlists);
+  if (body.sceneIds) assertOwned(scenes, user.id, body.sceneIds, 'sceneIds');
+  if (body.categoryIds) assertOwnCategories(user.id, body.categoryIds);
+  const illustration = body.illustration ? illustrationValues(body.illustration, user.id) : undefined;
+
+  const now = new Date();
+  const row = db.transaction(() => {
+    const inserted = db
+      .insert(mixes)
+      .values({
+        id,
+        ownerId: user.id,
+        name: body.name,
+        description: body.description ?? null,
+        isPublic: body.isPublic ?? false,
+        kind: body.kind ?? 'mix',
+        crossfadeSec: body.kind === 'playlist' ? (body.crossfadeSec ?? 0) : null,
+        ...illustration,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning()
+      .get();
+    replaceItems(id, items);
+    replacePlaylists(id, playlists);
+    if (body.sceneIds) setMixScenes(id, body.sceneIds);
+    setTags('mix', user.id, id, body);
+    return inserted;
+  });
+  return mixFor(user.id, { ...row, addedCount: 0 }, 'owner');
 }
 
 export function mixesRoutes(app: FastifyInstance) {
@@ -419,32 +488,7 @@ export function mixesRoutes(app: FastifyInstance) {
     },
   }, async (request) => {
     const user = await requireUser(request);
-    const added = addedMixIds(user.id);
-    const rows = db
-      .select(mixColumns)
-      .from(mixes)
-      .where(or(eq(mixes.ownerId, user.id), inArray(mixes.id, [...added])))
-      .orderBy(mixes.name)
-      .all();
-    const items = itemsByMix(rows.map((r) => r.id));
-    const playlists = playlistsByMix(rows.map((r) => r.id));
-    const sceneIds = sceneIdsByMix(user.id);
-    const names = ownerNames(rows.map((r) => r.ownerId));
-    const avatars = ownerAvatars(rows.map((r) => r.ownerId));
-    const volumes = mixVolumesOf(user.id);
-    const tags = tagsOfMany('mix', user.id, new Map(rows.map((r) => [r.id, r.ownerId])));
-    return rows.map((row) => {
-      const access: Access = row.ownerId === user.id ? 'owner' : 'added';
-      return toMix(row, items.get(row.id) ?? [], {
-        access,
-        ownerName: names.get(row.ownerId) ?? '',
-        ownerAvatarUrl: avatars.get(row.ownerId) ?? null,
-        sceneIds: sceneIds.get(row.id) ?? [],
-        volumes: access === 'owner' ? undefined : volumes.get(row.id),
-        playlists: playlists.get(row.id),
-        ...tags(row.id),
-      });
-    });
+    return listMixes(user);
   });
 
   app.get('/api/mixes/:id', {
@@ -481,40 +525,7 @@ export function mixesRoutes(app: FastifyInstance) {
   }, async (request, reply) => {
     const user = await requireUser(request);
     const body = parse(createMixSchema, request.body);
-    const id = randomUUID();
-    const items = buildItems(user, id, body.items ?? []);
-    if (body.isPublic) assertAllPublic(items.map((i) => i.soundId), 'items');
-    const playlists = body.playlists ?? [];
-    checkPlaylists(user.id, body.kind ?? 'mix', body.isPublic ?? false, playlists);
-    if (body.sceneIds) assertOwned(scenes, user.id, body.sceneIds, 'sceneIds');
-    if (body.categoryIds) assertOwnCategories(user.id, body.categoryIds);
-    const illustration = body.illustration ? illustrationValues(body.illustration, user.id) : undefined;
-
-    const now = new Date();
-    const row = db.transaction(() => {
-      const inserted = db
-        .insert(mixes)
-        .values({
-          id,
-          ownerId: user.id,
-          name: body.name,
-          description: body.description ?? null,
-          isPublic: body.isPublic ?? false,
-          kind: body.kind ?? 'mix',
-          crossfadeSec: body.kind === 'playlist' ? (body.crossfadeSec ?? 0) : null,
-          ...illustration,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning()
-        .get();
-      replaceItems(id, items);
-      replacePlaylists(id, playlists);
-      if (body.sceneIds) setMixScenes(id, body.sceneIds);
-      setTags('mix', user.id, id, body);
-      return inserted;
-    });
-    return reply.code(201).send(mixFor(user.id, { ...row, addedCount: 0 }, 'owner'));
+    return reply.code(201).send(createMix(user, body));
   });
 
   /**

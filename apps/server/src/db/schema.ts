@@ -42,6 +42,14 @@ export const users = sqliteTable('users', {
    * only ever be one the server stored for this user.
    */
   avatarKey: text('avatarKey'),
+  /**
+   * Whether the user turned on the AI features. Nullable on purpose: drizzle-kit push empties a
+   * table when it adds a NOT NULL column whose default is falsy (0), so a new column on a table
+   * with data is never NOT NULL 0. Null reads as false.
+   */
+  aiEnabled: integer('aiEnabled', { mode: 'boolean' }),
+  /** The AI provider this user picks as the default integration; null is none. */
+  aiDefaultProvider: text('aiDefaultProvider'),
   // Per-user limit overrides. Null means "use the server default".
   limitStorageBytes: integer('limitStorageBytes'),
   limitAudioFileBytes: integer('limitAudioFileBytes'),
@@ -49,6 +57,16 @@ export const users = sqliteTable('users', {
   limitImageFileBytes: integer('limitImageFileBytes'),
   limitMixItems: integer('limitMixItems'),
 });
+
+export const assistantThreads = sqliteTable('assistant_threads', {
+  owner: text('owner').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  id: text('id').notNull(),
+  title: text('title').notNull(),
+  revision: integer('revision').notNull(),
+  updatedAt: integer('updatedAt').notNull(),
+  content: text('content').notNull(),
+  searchable: text('searchable').notNull(),
+}, (t) => [primaryKey({ columns: [t.owner, t.id] }), index('assistant_recent').on(t.owner, t.updatedAt)]);
 
 export const sessions = sqliteTable(
   'sessions',

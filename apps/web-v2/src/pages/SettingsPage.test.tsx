@@ -1,12 +1,21 @@
 import type { Me } from '@dnd/shared';
+
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
+
 import { render, screen, waitFor } from '@testing-library/react';
+
 import userEvent from '@testing-library/user-event';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
 import { useMe } from '../api/hooks';
+
 import { I18nProvider } from '../i18n';
+
 import { makeMe } from '../test/fixtures';
-import { SettingsPage } from './SettingsPage';
+
+import { MenuProfilePage } from './MenuProfilePage';
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -20,11 +29,11 @@ interface Call {
 afterEach(() => vi.unstubAllGlobals());
 
 /**
- * Renders the page the way the app does, with `me` read from the query cache, so a change
- * the avatar mutation writes there shows on the page. The server keeps one `me` that the
- * avatar routes change; `failWith` makes those routes fail instead.
+ * Renders the profile page the way the app does, with `me` read from the query cache, so a
+ * change the avatar mutation writes there shows on the page. The server keeps one `me` that
+ * the avatar routes change; `failWith` makes those routes fail instead.
  */
-function renderSettings(start: Partial<Me> = {}, failWith?: () => Response) {
+function renderProfile(start: Partial<Me> = {}, failWith?: () => Response) {
   let me = makeMe(start);
   const calls: Call[] = [];
   vi.stubGlobal(
@@ -46,12 +55,14 @@ function renderSettings(start: Partial<Me> = {}, failWith?: () => Response) {
   });
   function Host() {
     const current = useMe().data;
-    return current ? <SettingsPage me={current} /> : null;
+    return current ? <MenuProfilePage me={current} /> : null;
   }
   const view = render(
     <QueryClientProvider client={client}>
       <I18nProvider initial="en">
-        <Host />
+        <MemoryRouter>
+          <Host />
+        </MemoryRouter>
       </I18nProvider>
     </QueryClientProvider>,
   );
@@ -60,12 +71,14 @@ function renderSettings(start: Partial<Me> = {}, failWith?: () => Response) {
 
 const fileInput = (container: HTMLElement) =>
   container.querySelector<HTMLInputElement>('input[type="file"]')!;
+
 const picture = (container: HTMLElement) => container.querySelector('img');
+
 const png = () => new File([new Uint8Array([137, 80, 78, 71])], 'me.png', { type: 'image/png' });
 
-describe('SettingsPage profile picture', () => {
+describe('ProfilePage profile picture', () => {
   it('uploads a chosen file as multipart and shows the new picture', async () => {
-    const { calls, user, container } = renderSettings();
+    const { calls, user, container } = renderProfile();
     await screen.findByRole('button', { name: 'Choose a picture' });
     expect(picture(container)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
@@ -82,7 +95,7 @@ describe('SettingsPage profile picture', () => {
   });
 
   it('offers Remove only with a picture, and Remove sends DELETE and goes back to initials', async () => {
-    const { calls, user, container } = renderSettings({
+    const { calls, user, container } = renderProfile({
       name: 'Game Master',
       avatarUrl: '/api/images/old-key',
     });
@@ -95,7 +108,7 @@ describe('SettingsPage profile picture', () => {
   });
 
   it('shows the translated error when the upload is refused', async () => {
-    const { user, container } = renderSettings({}, () =>
+    const { user, container } = renderProfile({}, () =>
       json(415, { error: { code: 'unsupported_type', message: 'Unsupported' } }),
     );
     await screen.findByRole('button', { name: 'Choose a picture' });

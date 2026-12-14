@@ -16,6 +16,7 @@ import {
 import { z } from 'zod';
 import type { UserRow } from '../auth.js';
 import { requireAdmin } from '../auth.js';
+import { removeIntegrations } from '../ai.js';
 import { config } from '../config.js';
 import { db } from '../db/index.js';
 import { contactMessages, sessions, users, verifications, storageSnapshots } from '../db/schema.js';
@@ -414,6 +415,8 @@ export function adminRoutes(app: FastifyInstance) {
           termsAcceptedAt: users.termsAcceptedAt,
           changelogSeenVersion: users.changelogSeenVersion,
           avatarKey: users.avatarKey,
+          aiEnabled: users.aiEnabled,
+          aiDefaultProvider: users.aiDefaultProvider,
           limitStorageBytes: users.limitStorageBytes,
           limitAudioFileBytes: users.limitAudioFileBytes,
           limitAudioDurationSec: users.limitAudioDurationSec,
@@ -653,6 +656,7 @@ export function adminRoutes(app: FastifyInstance) {
       await removeUserFiles(id);
       detachImagesOf(id);
       db.delete(users).where(eq(users.id, id)).run();
+      removeIntegrations(id);
       prune();
       return reply.code(204).send();
     },

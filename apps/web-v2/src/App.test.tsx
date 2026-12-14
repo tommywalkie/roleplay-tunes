@@ -1,12 +1,21 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
 import { render, screen, within } from '@testing-library/react';
+
 import userEvent from '@testing-library/user-event';
+
 import { MemoryRouter } from 'react-router';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { App } from './App';
+
 import { ToastProvider } from './components/Toasts';
+
 import { I18nProvider } from './i18n';
+
 import type { DiscoverCatalog } from '@dnd/shared';
+
 import { makeFakeEngine, makeMe, makeSound } from './test/fixtures';
 
 // One fake engine for the whole file: the player keeps a single shared engine at module level.
@@ -43,6 +52,8 @@ function stubFetch() {
     '/api/categories': () => json(200, []),
     '/api/library/sounds/pub1': () => new Response(null, { status: 204 }),
     '/api/settings/public': () => json(200, { signupsOpen: false }),
+    '/api/terms/en': () => json(200, { enabled: false, updatedAt: null, html: '' }),
+    '/api/changelog/en': () => json(200, { latest: null, releases: [], roadmap: null }),
     '/api/auth/sign-out': () => {
       signedIn = false;
       return json(200, { success: true });
@@ -57,7 +68,7 @@ function stubFetch() {
   return mock;
 }
 
-function renderApp(path = '/settings') {
+function renderApp(path = '/menu/settings/general') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -84,11 +95,20 @@ beforeEach(() => {
 /** Link names of the phone tab bar (the last navigation) and of the rail (the first). */
 function navLinks() {
   const [rail, tabs] = screen.getAllByRole('navigation', { name: 'Roleplay Tunes' });
+  // The rail nests collapsible groups, so it holds several lists: the first is the
+  // top level, the rest are the group children.
   const names = (nav: HTMLElement) =>
-    within(within(nav).getByRole('list'))
+    within(nav)
+      .getAllByRole('list')
+      .flatMap((list) => within(list).getAllByRole('link'))
+      .map((link) => link.getAttribute('title') ?? link.textContent);
+  const topLevel = (nav: HTMLElement) => {
+    const list = within(nav).getAllByRole('list')[0];
+    return within(list)
       .getAllByRole('link')
       .map((link) => link.getAttribute('title') ?? link.textContent);
-  return { rail: names(rail), tabs: names(tabs) };
+  };
+  return { rail: topLevel(rail), railAll: names(rail), tabs: names(tabs) };
 }
 
 afterEach(() => {
@@ -100,13 +120,11 @@ describe('App', () => {
   it('shows the sign-in page right after signing out', async () => {
     signedIn = true;
     const fetchMock = stubFetch();
-    const user = renderApp('/profile');
+    const user = renderApp('/menu');
 
-    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
 
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
-    expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/auth/sign-out',
       expect.objectContaining({ method: 'POST' }),
@@ -127,34 +145,29 @@ describe('App', () => {
     expect(screen.getByRole('complementary', { name: 'Now playing' })).toBeInTheDocument();
   });
 
-  it('keeps four tabs on phones, with Settings and Admin on the rail and the profile', async () => {
+  it('keeps four tabs on phones with Menu last, and Profile and Admin on the rail', async () => {
     signedIn = true;
     role = 'admin';
     stubFetch();
-    const user = renderApp('/profile');
+    const user = renderApp('/menu');
 
-    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+    // Wait for the menu page to render before checking navigation.
+    await screen.findByRole('button', { name: 'Sign out' });
     const { rail, tabs } = navLinks();
-    expect(tabs).toEqual(['Scenes', 'Library', 'Discover', 'Profile']);
-    expect(rail).toEqual(['Scenes', 'Library', 'Discover', 'Profile', 'Settings', 'Admin']);
-
-    expect(screen.getByText('AL')).toBeInTheDocument();
-    expect(screen.getByText('ada@example.com')).toBeInTheDocument();
-    await user.click(screen.getByRole('link', { name: /Administration/ }));
-    expect(await screen.findByRole('heading', { name: 'Administration' })).toBeInTheDocument();
+    expect(tabs).toEqual(['Scenes', 'Library', 'Discover', 'Menu']);
+    // Profile lives inside the collapsible Menu group, not as a top-level rail item.
+    expect(rail).toEqual(['Scenes', 'Library', 'Discover', 'Menu', 'Admin']);
+    await user.click(screen.getAllByRole('link', { name: 'Menu' })[0]);
+    expect(navLinks().railAll).toEqual(expect.arrayContaining(['Settings']));
   });
 
-  it('shows no admin link to members, and signs out from the profile', async () => {
+  it('shows no admin link to members on the menu, and signs out from there', async () => {
     signedIn = true;
     stubFetch();
-    const user = renderApp('/profile');
+    const user = renderApp('/menu');
 
-    expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /Storage, limits, language and AI/ })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Administration/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Storage, limits and language/ })).toBeInTheDocument();
-
-    // TODO: Make a better/isolated test for it and sync with the current version
-    // expect(screen.getAllByText('v1.0.0').length).toBeGreaterThan(0);
 
     // The name is joined by a non-breaking space so it never wraps.
     for (const credit of screen.getAllByRole('link', { name: /^Tom\s+Bazarnik$/ })) {

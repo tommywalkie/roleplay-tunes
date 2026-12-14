@@ -14,13 +14,11 @@ import {
 } from '../components/ListView';
 import { AddMixDialog, RemoveMixDialog } from '../components/MixLibraryDialogs';
 import {
-  matches,
   NoMatch,
   Page,
   PAGE_SIZE,
   Pagination,
   QueryGate,
-  searchText,
   useFittedPageSize,
   usePages,
 } from '../components/Page';
@@ -30,6 +28,7 @@ import { TileGrid } from '../components/Tile';
 import { useToast } from '../components/Toasts';
 import { Button, cx, EmptyState } from '../components/ui';
 import { useI18n } from '../i18n';
+import { buildIndex, filterItems } from '../search';
 
 /**
  * Discover's first source: every public sound and mix, one list of both. Listen first, then add
@@ -80,15 +79,13 @@ export function PublicSourcePage() {
     [ownMixes.data, ownScenes.data],
   );
 
-  const searchable = (item: Sound | Mix) =>
-    `${searchText(item)}\n${item.ownerName}\n${item.description ?? ''}`;
-  const keep = (item: Sound | Mix) =>
-    matches(searchable(item), query) && inCategories(item, view.categoryIds);
+  const soundIndex = useMemo(() => buildIndex(sounds), [sounds]);
+  const mixIndex = useMemo(() => buildIndex(mixes), [mixes]);
   const foundSounds = view.shows('sounds')
-    ? applyFilters(sounds, view.filters, view.offered).filter(keep)
+    ? filterItems(applyFilters(sounds, view.filters, view.offered), soundIndex, query).filter((i) => inCategories(i, view.categoryIds))
     : [];
   const foundMixes = view.shows('mixes')
-    ? applyFilters(mixes, view.filters, view.offered).filter(keep)
+    ? filterItems(applyFilters(mixes, view.filters, view.offered), mixIndex, query).filter((i) => inCategories(i, view.categoryIds))
     : [];
   const found = sorted(
     [

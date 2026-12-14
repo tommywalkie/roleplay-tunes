@@ -14,6 +14,8 @@ import { ensureSchema, sqlite } from './db/index.js';
 import { registerErrorHandling } from './errors.js';
 import { accountRoutes } from './routes/account.js';
 import { adminRoutes } from './routes/admin.js';
+import { aiRoutes } from './routes/ai.js';
+import { chatRoutes } from './routes/chat.js';
 import { imagesRoutes } from './routes/images.js';
 import { discoverRoutes } from './routes/discover.js';
 import { libraryRoutes } from './routes/library.js';
@@ -159,6 +161,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   authRoutes(app);
   accountRoutes(app);
   adminRoutes(app);
+  aiRoutes(app);
+  chatRoutes(app);
   imagesRoutes(app);
   discoverRoutes(app);
   libraryRoutes(app);

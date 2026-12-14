@@ -15,6 +15,7 @@ import type {
   PublicSettings,
   ReusableImage,
   Scene,
+  SetAiEnabledRequest,
   Sound,
   Terms,
   UpdateMixRequest,
@@ -44,7 +45,7 @@ export type Kind = 'sounds' | 'mixes' | 'scenes';
  * Sounds, mixes and scenes reference each other, Discover's public catalog shows them, and
  * every file counts against storage.
  */
-function invalidateItems(qc: QueryClient) {
+export function invalidateItems(qc: QueryClient) {
   for (const key of [
     keys.sounds,
     keys.mixes,
@@ -200,6 +201,16 @@ export function useSetAvatar() {
         void qc.invalidateQueries({ queryKey: key });
       }
     },
+  });
+}
+
+/** Turns the user's own AI features on or off. Nothing runs until providers are configured. */
+export function useSetAiEnabled() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SetAiEnabledRequest) =>
+      api<Me>('/api/me/ai', { method: 'PATCH', json: body }),
+    onSuccess: (me) => qc.setQueryData(keys.me, me),
   });
 }
 

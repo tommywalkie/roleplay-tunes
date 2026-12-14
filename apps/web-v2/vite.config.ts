@@ -41,6 +41,7 @@ const LIBRARIES: LibraryEntry[] = [
   { id: 'tanstack', name: 'TanStack Query', packages: ['@tanstack/react-query'] },
   { id: 'tiptap', name: 'TipTap', packages: ['@tiptap/react'] },
   { id: 'react-toastify', name: 'React-Toastify', packages: ['react-toastify'] },
+  { id: 'js-tiktoken', name: 'js-tiktoken', packages: ['js-tiktoken'] },
   { id: 'tailwind', name: 'Tailwind CSS', packages: ['tailwindcss'] },
   { id: 'vite', name: 'Vite', packages: ['vite'] },
   { id: 'vitest', name: 'Vitest', packages: ['vitest'] },

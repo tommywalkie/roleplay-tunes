@@ -108,6 +108,8 @@ export function makeMe(over: Partial<Me> = {}): Me {
     // Up to date, so the release notes do not open over the board under test.
     changelogUnseen: false,
     avatarUrl: null,
+    aiEnabled: false,
+    aiDefaultProvider: null,
     ...over,
   };
 }

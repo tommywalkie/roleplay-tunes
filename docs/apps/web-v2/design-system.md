@@ -61,6 +61,9 @@ Read the values there — do not copy them elsewhere.
 
 ## Labels in controls
 
+Every enabled clickable action uses the pointer cursor, including links, switches,
+selects and disclosure headers. Disabled actions do not use the pointer cursor.
+
 A label inside a button or a choice is **never cut** — no ellipsis, no clipped word, in any
 language. Whether a control shows a label is a **design decision** made for that control, never
 left to code at run time: start from the icon alone, and give it a label only where the design

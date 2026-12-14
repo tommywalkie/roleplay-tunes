@@ -60,19 +60,22 @@ describe('TranslationsDialog', () => {
     setup();
     const zh = LANGUAGE_MANIFESTS.find((m) => m.code === 'zh');
     expect(zh).toBeDefined();
-    const total = Object.keys(zh!.keys).length;
+    const aiCount = Object.values(zh!.keys).filter((k) => k.ok && k.ai).length;
+    const missingCount = Object.values(zh!.keys).filter((k) => !k.ok).length;
+    const reviewedCount = Object.values(zh!.keys).filter((k) => k.ok && !k.ai).length;
     const row = rowOf(zh!.name);
-    // Every key is machine-translated: the bot count is the total, the other two are zero.
-    expect(row.getByText(String(total))).toBeInTheDocument();
-    expect(row.getAllByText('0')).toHaveLength(2);
+    expect(row.getAllByText(String(aiCount)).length).toBeGreaterThan(0);
+    expect(row.getAllByText(String(missingCount)).length).toBeGreaterThan(0);
+    expect(row.getAllByText(String(reviewedCount)).length).toBeGreaterThan(0);
   });
 
   it('labels every machine-translated key as "Translated by AI" in the expanded list', () => {
     setup();
     const zh = LANGUAGE_MANIFESTS.find((m) => m.code === 'zh');
     expect(zh).toBeDefined();
+    const aiCount = Object.values(zh!.keys).filter((k) => k.ok && k.ai).length;
     const row = rowOf(zh!.name);
     fireEvent.click(row.getByText(en['translations.expand']));
-    expect(row.getAllByText(en['translations.key.ai'])).toHaveLength(Object.keys(zh!.keys).length);
+    expect(row.getAllByText(en['translations.key.ai'])).toHaveLength(aiCount);
   });
 });

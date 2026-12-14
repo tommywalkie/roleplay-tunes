@@ -15,17 +15,16 @@ import {
 import { Menu } from '../components/Menu';
 import {
   DiscoverButton,
-  matches,
   NoMatch,
   Page,
   PageAction,
   PAGE_SIZE,
   Pagination,
   QueryGate,
-  searchText,
   useFittedPageSize,
   usePages,
 } from '../components/Page';
+import { buildIndex, filterItems } from '../search';
 import { sorted, type Sort } from '../components/Sort';
 import { TileGrid } from '../components/Tile';
 import { cx, EmptyState } from '../components/ui';
@@ -56,13 +55,15 @@ export function LibraryPage({ me }: { me: Me }) {
   const allSounds = useMemo(() => sounds.data ?? [], [sounds.data]);
   const allMixes = useMemo(() => mixes.data ?? [], [mixes.data]);
   const soundsById = useMemo(() => new Map(allSounds.map((s) => [s.id, s])), [allSounds]);
-  const keep = (item: { name: string; categoryIds: string[] }) =>
-    matches(searchText(item), query) && inCategories(item, view.categoryIds);
+  const soundIndex = useMemo(() => buildIndex(allSounds), [allSounds]);
+  const mixIndex = useMemo(() => buildIndex(allMixes), [allMixes]);
+  const keepSound = (item: (typeof allSounds)[number]) => inCategories(item, view.categoryIds);
+  const keepMix = (item: (typeof allMixes)[number]) => inCategories(item, view.categoryIds);
   const foundSounds = view.shows('sounds')
-    ? applyFilters(allSounds, view.filters, view.offered).filter(keep)
+    ? filterItems(applyFilters(allSounds, view.filters, view.offered), soundIndex, query).filter(keepSound)
     : [];
   const foundMixes = view.shows('mixes')
-    ? applyFilters(allMixes, view.filters, view.offered).filter(keep)
+    ? filterItems(applyFilters(allMixes, view.filters, view.offered), mixIndex, query).filter(keepMix)
     : [];
   // One list, not two: mixes and sounds are ordered together, which is why a mix tile carries
   // the mix icon and its word.

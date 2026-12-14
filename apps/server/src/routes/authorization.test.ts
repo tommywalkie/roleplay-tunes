@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { Category, Mix, Scene, Sound } from '@dnd/shared';
 import { buildApp } from '../app.js';
@@ -68,6 +69,21 @@ interface RouteCase {
   body?: unknown;
 }
 
+const chatBody = {
+  provider: 'mistral',
+  model: 'example',
+  messages: [{ role: 'user', content: 'hello' }],
+};
+
+const threads = '/api/ai/threads';
+const threadBody = (question = 'test', text = 'Rain') => ({
+  revision: 0,
+  turns: [
+    { provider: 'mistral', model: 'small', question, busy: false, steps: [{ kind: 'text', text }] },
+  ],
+  actions: [],
+});
+
 /** Every /api route that requires a session. The completeness test keeps this list honest. */
 const PROTECTED: RouteCase[] = [
   { method: 'GET', route: '/api/me' },
@@ -76,6 +92,16 @@ const PROTECTED: RouteCase[] = [
   { method: 'POST', route: '/api/me/changelog-seen' },
   { method: 'PUT', route: '/api/me/avatar' },
   { method: 'DELETE', route: '/api/me/avatar' },
+  { method: 'PATCH', route: '/api/me/ai', body: { enabled: true } },
+  { method: 'GET', route: '/api/ai' },
+  { method: 'PUT', route: '/api/ai/:provider', body: { enabled: true } },
+  { method: 'DELETE', route: '/api/ai/:provider' },
+  { method: 'POST', route: '/api/ai/chat', body: chatBody },
+  { method: 'GET', route: threads },
+  { method: 'GET', route: `${threads}/:id` },
+  { method: 'DELETE', route: `${threads}/:id` },
+  { method: 'PUT', route: `${threads}/:id`, body: threadBody() },
+  { method: 'DELETE', route: threads },
   { method: 'GET', route: '/api/changelog/:locale' },
   { method: 'GET', route: '/api/sounds' },
   { method: 'POST', route: '/api/sounds' },
@@ -185,7 +211,8 @@ function registeredApiRoutes(): string[] {
 }
 
 function urlFor(route: string, resource: Resource | undefined, seeded: Seed): string {
-  return resource ? route.replace(':id', seeded[resource].id) : route;
+  if (route === `${threads}/:id`) return `${threads}/${randomUUID()}`;
+  return resource ? route.replace(':id', seeded[resource].id) : route.replace(':provider', 'mistral');
 }
 
 describe('route inventory', () => {
@@ -221,6 +248,124 @@ describe('signed-out caller', () => {
       headers: { cookie: 'better-auth.session_token=not-a-real-token' },
     });
     expectError(res, 401, 'unauthorized');
+  });
+});
+
+describe('private AI settings', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Offline test')));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function toggle(user: TestUser, enabled: boolean) {
+    const res = await call(app, user, 'PATCH', '/api/me/ai', { enabled });
+    expect(res.statusCode, res.body).toBe(200);
+  }
+
+  async function saveThread(user: TestUser, body = threadBody()) {
+    const id = randomUUID();
+    const res = await call(app, user, 'PUT', `${threads}/${id}`, body);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toEqual({ revision: 1 });
+    return id;
+  }
+
+  it('lists newest threads first and searches questions and replies', async () => {
+    const user = await signUp(app);
+    await toggle(user, true);
+    const first = await saveThread(user);
+    vi.setSystemTime(Date.now() + 2000);
+    try {
+      const second = await saveThread(user, threadBody('Forest', 'Wind'));
+      const list = async (q: string) => (await call(app, user, 'GET', `${threads}?q=${q}`)).json().threads;
+      const summary = (id: string) => ({ id, title: expect.any(String), updatedAt: expect.anything(), revision: 1 });
+      expect(await list('')).toEqual([summary(second), summary(first)]);
+      expect(await list('Forest')).toEqual([summary(second)]);
+      expect(await list('Rain')).toEqual([summary(first)]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps thread history private and rejects stale saves before and after clearing', async () => {
+    const owner = await signUp(app);
+    const other = await signUp(app);
+    await toggle(owner, true);
+    await toggle(other, true);
+    const id = await saveThread(owner);
+    const url = `${threads}/${id}`;
+    const otherId = await saveThread(other);
+    expect((await call(app, other, 'GET', url)).statusCode).toBe(404);
+    const put = (revision: number) => call(app, owner, 'PUT', url, { ...threadBody(), revision });
+    expect((await put(2)).statusCode).toBe(409);
+    expect((await call(app, owner, 'GET', url)).json()).toMatchObject({ id, ...threadBody(), revision: 1 });
+    expect((await call(app, owner, 'DELETE', threads)).statusCode).toBe(204);
+    expect((await call(app, owner, 'GET', threads)).json()).toEqual({ threads: [] });
+    expect((await put(1)).statusCode).toBe(409);
+    expect((await call(app, other, 'GET', `${threads}/${otherId}`)).statusCode).toBe(200);
+  });
+
+  it('keeps keys private and shows saved settings without probing when AI is off', async () => {
+    const owner = await signUp(app);
+    const other = await signUp(app);
+    await toggle(owner, true);
+    const apiKey = 'private-test-key';
+    const saved = await call(app, owner, 'PUT', '/api/ai/mistral', { apiKey, enabled: true });
+    expect([200, 204]).toContain(saved.statusCode);
+    await toggle(owner, false);
+    vi.mocked(fetch).mockClear();
+
+    const settings = await call(app, owner, 'GET', '/api/ai');
+    expect(settings.statusCode).toBe(200);
+    expect(settings.json().providers).toContainEqual(
+      expect.objectContaining({ provider: 'mistral', enabled: true, hasApiKey: true, models: expect.any(Array) }),
+    );
+    expect(settings.body).not.toContain(apiKey);
+    expect(fetch).not.toHaveBeenCalled();
+
+    const separate = await call(app, other, 'GET', '/api/ai');
+    expect(separate.statusCode).toBe(200);
+    expect(separate.json().providers).toContainEqual(
+      expect.objectContaining({ provider: 'mistral', hasApiKey: false }),
+    );
+    expect(separate.body).not.toContain(apiKey);
+  });
+
+  it('streams the selected Mistral model using the saved key', async () => {
+    const user = await signUp(app);
+    await toggle(user, true);
+    const apiKey = 'private-test-key';
+    const saved = await call(app, user, 'PUT', '/api/ai/mistral', { apiKey, enabled: true });
+    expect(saved.statusCode).toBe(204);
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      expect(new Headers(init?.headers).get('authorization')).toBe(`Bearer ${apiKey}`);
+      if (init?.method === 'GET' && String(url).endsWith('/models'))
+        return Response.json({ data: [{ id: 'other' }, { id: chatBody.model }] });
+      expect(String(url)).toMatch(/\/chat\/completions$/);
+      expect(init?.method).toBe('POST');
+      expect(JSON.parse(String(init?.body))).toMatchObject({ model: chatBody.model, stream: true });
+      return new Response('data: {"choices":[{"delta":{"content":"Hello!"}}]}\n\ndata: [DONE]\n\n', {
+        headers: { 'content-type': 'text/event-stream' },
+      });
+    });
+    const res = await call(app, user, 'POST', '/api/ai/chat', chatBody);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.body).toContain('data: {"delta":"Hello!"}');
+  });
+
+  it('refuses chat with AI off (403) or the provider disabled (503)', async () => {
+    const user = await signUp(app);
+    const chat = () => call(app, user, 'POST', '/api/ai/chat', chatBody);
+    expect((await chat()).statusCode).toBe(403);
+    await toggle(user, true);
+    const saved = await call(app, user, 'PUT', '/api/ai/mistral', {
+      apiKey: 'private-test-key',
+      enabled: false,
+    });
+    expect([200, 204]).toContain(saved.statusCode);
+    expect((await chat()).statusCode).toBe(503);
   });
 });
 

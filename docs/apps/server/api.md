@@ -10,6 +10,23 @@ and a JSON spec). This doc is a spec: the rules below are the behavior the serve
 Response schemas still shape the output, so any loose object must allow additional properties or
 its contents are stripped.
 
+## Assistant
+
+Personal integrations support OpenRouter, Mistral and OpenAI-compatible public HTTPS
+servers with a model list and chat completions. Custom servers may be keyless. Keys are
+encrypted using the server authentication secret and are never included in settings
+responses. Rotating that secret requires users to enter their keys again.
+
+Connection checks use model discovery and, on OpenRouter, its key endpoint. They exclude
+models known to lack text or tool support. Discovery cannot prove inference access or
+credit availability. Each chat request checks the selected provider and model and streams
+one model turn. The browser validates and runs tools using the signed-in account and live
+player, then sends each result back for the next turn. Disconnecting cancels generation.
+
+History search, retrieval, saving and clearing are scoped to the signed-in account.
+Search returns summaries, not entire conversations. Saves check the revision so an older
+tab cannot overwrite a newer thread or recreate one that has been cleared.
+
 ## Errors
 
 Errors share one shape the web client understands, with an optional per-field map for form
