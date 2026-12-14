@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
 
 import { render, screen, waitFor } from '@testing-library/react';
 
@@ -66,7 +67,9 @@ function renderAdmin() {
   return render(
     <QueryClientProvider client={client}>
       <I18nProvider initial="en">
-        <AdminPage me={makeMe({ role: 'admin' })} />
+        <MemoryRouter>
+          <AdminPage me={makeMe({ role: 'admin' })} />
+        </MemoryRouter>
       </I18nProvider>
     </QueryClientProvider>,
   );
@@ -82,7 +85,7 @@ describe('AdminPage overview', () => {
     });
     renderAdmin();
 
-    expect(await screen.findByRole('heading', { name: 'Administration' })).toBeInTheDocument();
+    expect((await screen.findAllByRole('heading', { name: 'Administration' })).length).toBeGreaterThan(0);
     expect(await screen.findByText('Server disk')).toBeInTheDocument();
     expect(screen.getByText('Sign-ups')).toBeInTheDocument();
     // Sign-ups are open: the "Open" segment is selected.

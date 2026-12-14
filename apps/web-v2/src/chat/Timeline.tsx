@@ -49,7 +49,9 @@ type TN = ReturnType<typeof useI18n>['tn'];
 
 /** One-line human preview of a tool call, instead of raw JSON. */
 function toolPreview(step: Extract<Step, { kind: 'tool' }>, t: T, tn: TN, empty: string): string {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let input: any = {};
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let output: any = null;
   try {
     input = JSON.parse(step.input);

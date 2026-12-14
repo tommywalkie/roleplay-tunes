@@ -1,6 +1,7 @@
 import type { Me } from '@dnd/shared';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
 
 import { render, screen, waitFor } from '@testing-library/react';
 
@@ -14,7 +15,7 @@ import { I18nProvider } from '../i18n';
 
 import { makeMe } from '../test/fixtures';
 
-import { ProfilePage } from './ProfilePage';
+import { MenuProfilePage } from './MenuProfilePage';
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -54,12 +55,14 @@ function renderProfile(start: Partial<Me> = {}, failWith?: () => Response) {
   });
   function Host() {
     const current = useMe().data;
-    return current ? <ProfilePage me={current} /> : null;
+    return current ? <MenuProfilePage me={current} /> : null;
   }
   const view = render(
     <QueryClientProvider client={client}>
       <I18nProvider initial="en">
-        <Host />
+        <MemoryRouter>
+          <Host />
+        </MemoryRouter>
       </I18nProvider>
     </QueryClientProvider>,
   );

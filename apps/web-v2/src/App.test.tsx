@@ -95,11 +95,20 @@ beforeEach(() => {
 /** Link names of the phone tab bar (the last navigation) and of the rail (the first). */
 function navLinks() {
   const [rail, tabs] = screen.getAllByRole('navigation', { name: 'Roleplay Tunes' });
+  // The rail nests collapsible groups, so it holds several lists: the first is the
+  // top level, the rest are the group children.
   const names = (nav: HTMLElement) =>
-    within(within(nav).getByRole('list'))
+    within(nav)
+      .getAllByRole('list')
+      .flatMap((list) => within(list).getAllByRole('link'))
+      .map((link) => link.getAttribute('title') ?? link.textContent);
+  const topLevel = (nav: HTMLElement) => {
+    const list = within(nav).getAllByRole('list')[0];
+    return within(list)
       .getAllByRole('link')
       .map((link) => link.getAttribute('title') ?? link.textContent);
-  return { rail: names(rail), tabs: names(tabs) };
+  };
+  return { rail: topLevel(rail), railAll: names(rail), tabs: names(tabs) };
 }
 
 afterEach(() => {
@@ -149,7 +158,7 @@ describe('App', () => {
     // Profile lives inside the collapsible Menu group, not as a top-level rail item.
     expect(rail).toEqual(['Scenes', 'Library', 'Discover', 'Menu', 'Admin']);
     await user.click(screen.getAllByRole('link', { name: 'Menu' })[0]);
-    expect(navLinks().rail).toEqual(expect.arrayContaining(['Settings']));
+    expect(navLinks().railAll).toEqual(expect.arrayContaining(['Settings']));
   });
 
   it('shows no admin link to members on the menu, and signs out from there', async () => {
