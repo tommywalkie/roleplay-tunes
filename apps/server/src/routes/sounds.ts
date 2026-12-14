@@ -22,7 +22,7 @@ import {
 } from '@dnd/shared';
 import { assertOwnCategories, setTags, tagsOf, tagsOfMany } from '../tags.js';
 import { taggedBody, taggedResponse } from './tags.js';
-import { requireUser } from '../auth.js';
+import { requireUser, type UserRow } from '../auth.js';
 import { db } from '../db/index.js';
 import { images, scenes, soundLoops, soundVolumes, sounds } from '../db/schema.js';
 import { AppError, forbidden, invalid, notFound, parse } from '../errors.js';
@@ -466,6 +466,35 @@ const ADDED_FIELDS = new Set([
   ...LOOP_KEYS,
 ]);
 
+/** The sounds the user owns or added, as GET /api/sounds returns them. Reused by the AI chat tools. */
+export function listSounds(user: UserRow): Sound[] {
+  const added = addedSoundIds(user.id);
+  const rows = db
+    .select(soundColumns)
+    .from(sounds)
+    .where(or(eq(sounds.ownerId, user.id), inArray(sounds.id, [...added])))
+    .orderBy(sounds.name)
+    .all();
+  const sceneIds = sceneIdsBySound(user.id);
+  const names = ownerNames(rows.map((r) => r.ownerId));
+  const avatars = ownerAvatars(rows.map((r) => r.ownerId));
+  const volumes = soundVolumesOf(user.id);
+  const loops = soundLoopsOf(user.id);
+  const tags = tagsOfMany('sound', user.id, new Map(rows.map((r) => [r.id, r.ownerId])));
+  return rows.map((row) => {
+    const access: Access = row.ownerId === user.id ? 'owner' : 'added';
+    return toSound(row, {
+      access,
+      ownerName: names.get(row.ownerId) ?? '',
+      ownerAvatarUrl: avatars.get(row.ownerId) ?? null,
+      sceneIds: sceneIds.get(row.id) ?? [],
+      volume: access === 'owner' ? undefined : volumes.get(row.id),
+      loop: access === 'owner' ? undefined : loops.get(row.id),
+      ...tags(row.id),
+    });
+  });
+}
+
 export function soundsRoutes(app: FastifyInstance) {
   app.get('/api/sounds', {
     schema: {
@@ -479,31 +508,7 @@ export function soundsRoutes(app: FastifyInstance) {
     },
   }, async (request) => {
     const user = await requireUser(request);
-    const added = addedSoundIds(user.id);
-    const rows = db
-      .select(soundColumns)
-      .from(sounds)
-      .where(or(eq(sounds.ownerId, user.id), inArray(sounds.id, [...added])))
-      .orderBy(sounds.name)
-      .all();
-    const sceneIds = sceneIdsBySound(user.id);
-    const names = ownerNames(rows.map((r) => r.ownerId));
-    const avatars = ownerAvatars(rows.map((r) => r.ownerId));
-    const volumes = soundVolumesOf(user.id);
-    const loops = soundLoopsOf(user.id);
-    const tags = tagsOfMany('sound', user.id, new Map(rows.map((r) => [r.id, r.ownerId])));
-    return rows.map((row) => {
-      const access: Access = row.ownerId === user.id ? 'owner' : 'added';
-      return toSound(row, {
-        access,
-        ownerName: names.get(row.ownerId) ?? '',
-        ownerAvatarUrl: avatars.get(row.ownerId) ?? null,
-        sceneIds: sceneIds.get(row.id) ?? [],
-        volume: access === 'owner' ? undefined : volumes.get(row.id),
-        loop: access === 'owner' ? undefined : loops.get(row.id),
-        ...tags(row.id),
-      });
-    });
+    return listSounds(user);
   });
 
   app.get('/api/sounds/:id', {

@@ -84,6 +84,7 @@ export function Page({
   sort,
   tools,
   longTitle = false,
+  fill = false,
   children,
 }: {
   title: string;
@@ -109,12 +110,19 @@ export function Page({
    * that wraps never pushes the search field down.
    */
   longTitle?: boolean;
+  /** The page fills the whole visible main area (a chat anchored to its bottom). */
+  fill?: boolean;
   children: ReactNode;
 }) {
   const { t } = useI18n();
   return (
     <>
-      <div className="mx-auto flex w-full max-w-[1280px] animate-enter flex-col gap-6 px-4 pb-10 pt-6 md:px-8 md:pt-8">
+      <div
+        className={cx(
+          'mx-auto flex w-full max-w-[1280px] animate-enter flex-col gap-6 px-4 pb-10 pt-6 md:px-8 md:pt-8',
+          fill && 'min-h-full',
+        )}
+      >
         <header className="flex flex-col gap-4">
           <div className="flex min-h-11 items-center gap-3">
             {parent && (

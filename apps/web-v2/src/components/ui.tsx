@@ -237,7 +237,7 @@ export function Segmented<T extends string>({
           )}
         >
           {o.icon && <Icon icon={o.icon} className="shrink-0" />}
-          <span className={cx(o.icon && 'hidden sm:block')}>{o.label}</span>
+          <span className="whitespace-nowrap">{o.label}</span>
         </button>
       ))}
     </div>

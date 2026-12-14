@@ -620,7 +620,12 @@ export const meSchema = z.object({
   changelogUnseen: z.boolean(),
   /** The user's profile picture (`/api/images/<key>`), or null when they have none. */
   avatarUrl: z.string().nullable(),
+  /** Whether the user turned on the AI features (the chatbot). Off by default. */
+  aiEnabled: z.boolean(),
+  /** The AI provider this user picks as default for the chatbot, or null. */
+  aiDefaultProvider: z.string().nullable(),
 });
+
 export type Me = z.infer<typeof meSchema>;
 
 /** One release of the app: its notes in one language, as sanitized HTML. */
@@ -723,6 +728,228 @@ export const deleteMeSchema = z.object({ email: z.string().min(1) }).strict();
 /** What a user may change about their own account: the name others see. */
 export const updateMeSchema = z.object({ name: nameSchema }).strict();
 export type UpdateMeRequest = z.infer<typeof updateMeSchema>;
+
+/** Toggles the user's own AI features and picks the default integration. Nothing runs until providers are set up. */
+export const setAiEnabledSchema = z.object({
+  enabled: z.boolean(),
+  /** The provider to use by default; null clears it. */
+  defaultProvider: z.string().nullable().optional(),
+}).strict();
+
+export type SetAiEnabledRequest = z.infer<typeof setAiEnabledSchema>;
+
+// Personal Assistant integrations
+
+/** The AI providers the app knows how to talk to. */
+export const AI_PROVIDERS = ['openrouter', 'mistral', 'anthropic', 'openai'] as const;
+
+export const aiProviderId = z.string().regex(/^(openrouter|mistral|anthropic|openai|custom-[a-f0-9-]{36})$/);
+
+/** The official base URLs each built-in provider can be reached at (e.g. regional endpoints). */
+export const AI_PROVIDER_ENDPOINTS: Record<string, string[]> = {
+  openrouter: [
+    'https://openrouter.ai/api/v1',
+    'https://eu.openrouter.ai/api/v1',
+    'https://us.openrouter.ai/api/v1',
+  ],
+  mistral: ['https://api.mistral.ai/v1'],
+  anthropic: ['https://api.anthropic.com/v1'],
+  openai: ['https://api.openai.com/v1'],
+};
+export type AiProvider = z.infer<typeof aiProviderId>;
+
+/** One model a provider lists as accessible with the configured API key. */
+export const aiModelSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+});
+
+export type AiModel = z.infer<typeof aiModelSchema>;
+
+/** A custom endpoint is immutable after creation, so an existing key cannot be redirected. */
+export const setAiProviderSchema = z
+  .object({
+    name: z.string().trim().min(1).max(64).optional(),
+    baseUrl: z.string().url().max(512).optional(),
+    /** For built-in providers, one of AI_PROVIDER_ENDPOINTS[provider]; ignored for custom ones. */
+    endpoint: z.string().url().max(512).optional(),
+    apiKey: z
+      .string()
+      .trim()
+      .max(500)
+      .regex(/^[\x21-\x7e]*$/)
+      .optional(),
+    defaultModel: z.string().max(200).nullable().optional(),
+    enabled: z.boolean().optional(),
+  })
+  .strict();
+
+export type SetAiProviderRequest = z.infer<typeof setAiProviderSchema>;
+
+/** Personal settings, including the outcome of the non-generating connection test. */
+export const aiProviderSettingsSchema = z.object({
+  provider: aiProviderId,
+  name: z.string(),
+  baseUrl: z.string(),
+  models: z.array(aiModelSchema),
+  error: z.string().optional(),
+  /** True when an API key is stored. The key itself is never returned. */
+  hasApiKey: z.boolean(),
+  defaultModel: z.string().nullable(),
+  /** Whether this provider is enabled. Independent of the user's own AI toggle. */
+  enabled: z.boolean(),
+});
+
+export type AiProviderSettings = z.infer<typeof aiProviderSettingsSchema>;
+
+/** Every integration belonging to this account. */
+export const aiProvidersSchema = z.object({
+  providers: z.array(aiProviderSettingsSchema),
+});
+
+export type AiProviders = z.infer<typeof aiProvidersSchema>;
+
+const itemId = z.string().min(1).max(200);
+const page = { offset: z.number().int().nonnegative().optional() };
+const queryPage = z.strictObject({ query: z.string().trim().min(1), ...page });
+const title = { name: nameSchema };
+const changes = {
+  name: nameSchema.optional(),
+  description: z.string().optional(),
+  synonyms: z.array(z.string()).optional(),
+};
+export const assistantTools = {
+  getLibrary: z.strictObject(page),
+  searchLibrary: queryPage,
+  getItem: z.strictObject({ id: itemId }),
+  searchPublic: queryPage,
+  getSources: z.strictObject({}),
+  searchSources: z.strictObject({
+    sourceId: z.string().min(1),
+    query: z.string().trim().min(1),
+    page: z.string().min(1).optional(),
+    cursor: z.string().optional(),
+  }),
+  previewSource: z.strictObject({
+    sourceId: z.string().min(1),
+    trackId: z.string().min(1),
+    title: z.string().optional(),
+  }),
+  downloadSource: z.strictObject({ sourceId: z.string().min(1), trackId: z.string().min(1) }),
+  addPublic: z.strictObject({ id: itemId }),
+  getPlayer: z.strictObject({}),
+  listen: z.strictObject({
+    id: itemId,
+    volume: volumeSchema.optional(),
+    mode: playModeSchema.optional(),
+  }),
+  setVolume: z.strictObject({ id: itemId, volume: volumeSchema }),
+  muteEntry: z.strictObject({ id: itemId, muted: z.boolean().optional() }),
+  removeEntry: z.strictObject({ id: itemId }),
+  pause: z.strictObject({}),
+  stop: z.strictObject({}),
+  savePlayer: z.strictObject(title),
+  createMix: z.strictObject({
+    ...title,
+    items: z
+      .array(
+        z.strictObject({
+          soundId: itemId,
+          volume: volumeSchema.optional(),
+          mode: playModeSchema.optional(),
+        }),
+      )
+      .min(1),
+  }),
+  createPlaylist: z.strictObject({
+    ...title,
+    soundIds: z.array(itemId).min(1),
+    crossfadeSec: crossfadeSecSchema.optional(),
+  }),
+  editMetadata: z.strictObject({
+    id: itemId,
+    ...changes,
+    artists: z.string().optional(),
+    album: z.string().optional(),
+    movie: z.string().optional(),
+    game: z.string().optional(),
+    tv: z.string().optional(),
+    year: z.string().optional(),
+    license: z.string().optional(),
+  }),
+};
+export type AssistantTool = keyof typeof assistantTools;
+export const assistantCallSchema = z.object({
+  id: z.string().min(1),
+  type: z.literal('function'),
+  function: z.object({ name: z.string(), arguments: z.string() }),
+});
+export type AssistantCall = z.infer<typeof assistantCallSchema>;
+export const assistantMessageSchema = z.discriminatedUnion('role', [
+  z.object({ role: z.literal('user'), content: z.string().min(1).max(4000) }),
+  z.object({
+    role: z.literal('assistant'),
+    content: z.string(),
+    tool_calls: z.array(assistantCallSchema).optional(),
+    reasoning_details: z.array(z.unknown()).optional(),
+  }),
+  z.object({
+    role: z.literal('tool'),
+    content: z.string(),
+    tool_call_id: z.string(),
+    name: z.string(),
+  }),
+]);
+export type AssistantMessage = z.infer<typeof assistantMessageSchema>;
+export type AssistantReply = Extract<AssistantMessage, { role: 'assistant' }>;
+
+const threadStep = z.discriminatedUnion('kind', [
+  z.object({ kind: z.enum(['reasoning', 'text']), text: z.string() }),
+  z.object({
+    kind: z.literal('tool'),
+    id: z.string(),
+    name: z.string(),
+    input: z.string(),
+    output: z.string(),
+    failed: z.boolean().optional(),
+  }),
+]);
+const modelChoice = z.object({ provider: aiProviderId, model: z.string().min(1).max(200) });
+const position = { at: z.iso.datetime(), turn: z.number().int().nonnegative() };
+const threadAction = z.discriminatedUnion('kind', [
+  modelChoice.extend({ ...position, kind: z.literal('model'), from: modelChoice.optional() }),
+  z.object({ ...position, kind: z.literal('stop') }),
+  z.object({
+    ...position,
+    kind: z.enum(['approve', 'decline']),
+    step: z.number().int().nonnegative(),
+  }),
+]);
+export const saveThreadSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  turns: z
+    .array(
+      modelChoice.extend({
+        question: z.string().min(1).max(4000),
+        busy: z.literal(false),
+        steps: z.array(threadStep),
+        stopped: z.boolean().optional(),
+        error: z.string().optional(),
+      }),
+    )
+    .min(1),
+  actions: z.array(threadAction),
+});
+export type ThreadAction = z.infer<typeof threadAction>;
+export type SavedThread = z.infer<typeof saveThreadSchema> & { id: string };
+export type ThreadSummary = { id: string; revision: number; title: string; updatedAt: number };
+
+/** The models a provider lists for the stored API key, fetched live by the server. */
+export const aiModelsSchema = z.object({
+  models: z.array(aiModelSchema),
+});
+
+export type AiModels = z.infer<typeof aiModelsSchema>;
 
 export const publicSettingsSchema = z.object({ signupsOpen: z.boolean() });
 export type PublicSettings = z.infer<typeof publicSettingsSchema>;

@@ -5,6 +5,9 @@ sounds and mixes can also be added to the library of other users.
 
 ## The model
 
+Assistant threads belong to their account and are removed with it. Each stores the
+conversation, user actions and searchable text alongside its title, revision and last edit.
+
 - **Sounds, mixes and scenes** — each with an owner, an illustration, and visibility (sounds and
   mixes). A mix carries a **kind** (a mix, or a playlist) and a crossfade for a playlist.
 - **Mix items** — the sounds inside a mix: order, mode, volume, waits, and any loop overrides.

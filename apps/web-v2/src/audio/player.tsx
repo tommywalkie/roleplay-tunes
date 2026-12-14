@@ -214,6 +214,8 @@ function layerConfig(state: LayerState): LayerConfig {
 
 export interface Player {
   snapshot: EngineSnapshot;
+  /** Read after imperative commands without waiting for a React render. */
+  currentSnapshot?: () => EngineSnapshot;
   /**
    * Starts the mix, replacing what plays. Tapping the mix that plays stops it. A playlist
    * playing on top goes on through both. For a playlist, see `togglePlaylist`.
@@ -232,7 +234,7 @@ export interface Player {
    * Plays a sound the way the user picked, whatever its own mode. If it already plays,
    * on its own or in a mix, it starts over in the new way instead of doubling.
    */
-  playSoundAs: (sound: Sound, play: SoundPlay) => void;
+  playSoundAs: (sound: Sound, play: SoundPlay, volume?: number) => void;
   /**
    * Changes how a layer that plays repeats: as a loop, or with other random pauses. It
    * keeps its place, its volume and its mute. Switching between loop and pauses restarts
@@ -365,6 +367,7 @@ export function createPlayer(
 
   const player: Player = {
     snapshot,
+    currentSnapshot: () => engine.getSnapshot(),
     toggleMix(mix) {
       if (mix.kind === 'playlist') {
         player.togglePlaylist(mix);
@@ -413,10 +416,11 @@ export function createPlayer(
       }
       startLayer(sound, soundSettings(sound));
     },
-    playSoundAs(sound, play) {
+    playSoundAs(sound, play, volume) {
       wake();
       if (play.mode === 'oneshot') {
-        engine.playOneshot(sound.id);
+        if (volume === undefined) engine.playOneshot(sound.id);
+        else engine.playOneshot(sound.id, { volume });
         return;
       }
       const replaced = soundLayers(sound.id);
@@ -424,7 +428,7 @@ export function createPlayer(
       startLayer(sound, {
         ...soundSettings(sound),
         // A sound that already plays keeps the volume it was given in the player.
-        volume: replaced[0]?.volume ?? sound.defaultVolume,
+        volume: volume ?? replaced[0]?.volume ?? sound.defaultVolume,
         mode: play.mode,
         ...(play.mode === 'recurring'
           ? { intervalMinSec: play.intervalMinSec, intervalMaxSec: play.intervalMaxSec }

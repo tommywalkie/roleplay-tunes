@@ -347,6 +347,10 @@ export function CreditsDialog({ onClose }: { onClose: () => void }) {
               <Preview>
                 {LOGOS[library.id] ? (
                   <LibraryLogo id={library.id} name={library.name} />
+                ) : library.id === 'js-tiktoken' ? (
+                  <span className="text-[20px] leading-none" aria-hidden>
+                    ⏳
+                  </span>
                 ) : (
                   <Icon icon={Package} className="size-5 text-ink-3" />
                 )}

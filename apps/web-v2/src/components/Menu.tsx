@@ -164,7 +164,7 @@ export function Menu({
         )}
       >
         {!wide && (
-          <h2 id={titleId} className="truncate px-3 pb-2 pt-2 text-[15px] leading-6 font-medium">
+          <h2 id={titleId} className="shrink-0 whitespace-nowrap px-3 pb-2 pt-2 text-[15px] leading-6 font-medium">
             {title}
           </h2>
         )}

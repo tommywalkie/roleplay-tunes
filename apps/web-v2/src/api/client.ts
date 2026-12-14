@@ -56,6 +56,7 @@ async function toError(res: Response): Promise<ApiError> {
 }
 
 export interface RequestOptions {
+  signal?: AbortSignal;
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   /** Sent as JSON. */
   json?: unknown;
@@ -67,6 +68,7 @@ export async function api<T = void>(path: string, opts: RequestOptions = {}): Pr
   let res: Response;
   try {
     res = await fetch(path, {
+      signal: opts.signal,
       method: opts.method ?? 'GET',
       credentials: 'same-origin',
       headers: opts.json !== undefined ? { 'content-type': 'application/json' } : undefined,

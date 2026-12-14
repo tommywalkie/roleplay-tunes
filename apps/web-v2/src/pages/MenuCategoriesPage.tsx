@@ -13,7 +13,7 @@ import { useI18n } from '../i18n';
  * this page only manages the labels: creating, changing and deleting one each open a dialog
  * over the list. Deleting takes it off every item that carries it; the items stay.
  */
-export function CategoriesPage() {
+export function MenuCategoriesPage() {
   const { t, tn } = useI18n();
   const categories = useCategories();
   // null: no dialog. { category: null }: creating. Otherwise: editing that one.
@@ -24,7 +24,7 @@ export function CategoriesPage() {
     <Page
       title={t('categories.label')}
       description={t('categories.page.description')}
-      parent={{ label: t('nav.profile'), to: '/profile' }}
+      parent={{ label: t('nav.menu'), to: '/menu' }}
       action={
         // The icon alone: beside the back arrow and the title, a phone has no room for the
         // words. They stay the button's name and its note.

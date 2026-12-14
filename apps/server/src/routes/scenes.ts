@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { createSceneSchema, orderScenesSchema, updateSceneSchema, type Scene } from '@dnd/shared';
-import { requireUser } from '../auth.js';
+import { requireUser, type UserRow } from '../auth.js';
 import { db } from '../db/index.js';
 import { sceneMixes, sceneSounds, scenes } from '../db/schema.js';
 import { invalid, notFound, parse } from '../errors.js';
@@ -74,6 +74,17 @@ function setMembers(sceneId: string, soundIds?: string[], mixIds?: string[]) {
   }
 }
 
+/** The user's scenes, as GET /api/scenes returns them. Reused by the AI chat tools. */
+export function listScenes(user: UserRow): Scene[] {
+  const rows = db
+    .select()
+    .from(scenes)
+    .where(eq(scenes.ownerId, user.id))
+    .orderBy(scenes.position)
+    .all();
+  return rows.map(oneScene);
+}
+
 export function scenesRoutes(app: FastifyInstance) {
   app.get('/api/scenes', {
     schema: {
@@ -101,13 +112,7 @@ export function scenesRoutes(app: FastifyInstance) {
     },
   }, async (request) => {
     const user = await requireUser(request);
-    const rows = db
-      .select()
-      .from(scenes)
-      .where(eq(scenes.ownerId, user.id))
-      .orderBy(scenes.position)
-      .all();
-    return rows.map(oneScene);
+    return listScenes(user);
   });
 
   app.get('/api/scenes/:id', {

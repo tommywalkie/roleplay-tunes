@@ -144,6 +144,9 @@ button {
 button:disabled {
   cursor: default;
 }
+a[href], summary, select:enabled, [role='button']:not([aria-disabled='true']), [role='switch']:not(:disabled) {
+  cursor: pointer;
+}
 
 :focus-visible {
   outline: 2px solid var(--color-lamp);
@@ -327,6 +330,19 @@ input[type='range'].fader::-moz-range-thumb {
 }
 
 /*
+ * Same move for the chat composer: the house `:focus-visible` ring is unlayered, so the
+ * textarea takes it off and the ring is drawn around the whole composer instead, inside
+ * its own edge.
+ */
+.chat-composer textarea:focus-visible {
+  outline: none;
+}
+.chat-composer:focus-within {
+  outline: 2px solid var(--color-lamp);
+  outline-offset: -2px;
+}
+
+/*
  * Text too long for its box, carried across it by `Marquee`: a short hold, a slide right
  * to left at a fixed speed, a rest at the end, a fade out, a moment gone, then back to the
  * start to fade in again. The run itself is built in the component, which alone knows how
@@ -349,6 +365,36 @@ input[type='range'].fader::-moz-range-thumb {
 .scroll-quiet {
   scrollbar-width: thin;
   scrollbar-color: var(--color-line-strong) transparent;
+}
+
+/* Native thin scrollbars override thumb sizing in Chromium. Preserve the thin
+   track and give long lists a taller vertical grip without resizing horizontal bars. */
+@supports selector(::-webkit-scrollbar-thumb) {
+  @media (pointer: fine) and (forced-colors: none) {
+    .scroll-quiet {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
+    ::-webkit-scrollbar {
+      background: transparent;
+    }
+    .scroll-quiet::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    ::-webkit-scrollbar-thumb:vertical {
+      min-height: 52px;
+      background-color: var(--color-line-strong);
+      border-radius: 8px;
+    }
+    ::-webkit-scrollbar-thumb:horizontal {
+      background-color: var(--color-line-strong);
+      border-radius: 8px;
+    }
+    ::-webkit-scrollbar-thumb:vertical:hover {
+      background-color: var(--color-ink-3);
+    }
+  }
 }
 
 /* Toasts (react-toastify): the app's raised surface, type and colours, clear of the status

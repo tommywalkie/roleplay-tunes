@@ -1,4 +1,4 @@
-import { ChartColumn, Database, Send, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { ChartColumn, Database, Send, ShieldCheck, Sparkles, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import type { MessageKey } from '../i18n/translations/en';
@@ -91,6 +91,8 @@ export function PrivacyDialog({ onClose }: { onClose: () => void }) {
             'privacy.data.session',
             'privacy.data.language',
             'privacy.data.items',
+            'privacy.data.aiKeys',
+            'privacy.data.aiThreads',
           ]}
         />
         <p className="text-[14px] leading-5 text-ink-2">{t('privacy.data.visibility')}</p>
@@ -100,6 +102,9 @@ export function PrivacyDialog({ onClose }: { onClose: () => void }) {
         <p className="text-[14px] leading-5 text-ink-2">{t('privacy.analytics.body')}</p>
       </Section>
 
+      <Section icon={Sparkles} title={t('privacy.ai.title')}>
+        <p className="text-[14px] leading-5 text-ink-2">{t('privacy.ai.body')}</p>
+      </Section>
       <Section icon={Send} title={t('privacy.contact.title')}>
         <p className="text-[14px] leading-5 text-ink-2">{t('privacy.contact.body')}</p>
       </Section>

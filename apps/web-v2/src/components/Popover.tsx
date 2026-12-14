@@ -27,6 +27,7 @@ export function Popover({
    */
   wrap = false,
   triggerClassName,
+  noteClassName,
 }: {
   /** What the trigger says to a screen reader: the whole of what the note shows. */
   label: string;
@@ -38,6 +39,8 @@ export function Popover({
   wrap?: boolean;
   /** Replaces the trigger button's own hover styling (e.g. no background pill). */
   triggerClassName?: string;
+  /** Extra classes for the note box itself (e.g. a wider max width). */
+  noteClassName?: string;
 }) {
   const noteId = useId();
   const anchor = useRef<HTMLElement | null>(null);
@@ -118,7 +121,10 @@ export function Popover({
         onMouseEnter={hoverable ? show : undefined}
         onMouseLeave={hoverable ? hide : undefined}
         style={{ top: place?.top ?? -9999, left: place?.left ?? -9999 }}
-        className="fixed z-50 max-w-[240px] animate-fade rounded-[10px] border border-line-strong bg-card px-2.5 py-1.5 text-[13px] leading-5 text-ink-2 shadow-[0_12px_32px_rgb(0_0_0/0.45)]"
+        className={cx(
+          'fixed z-50 max-w-[240px] animate-fade rounded-[10px] border border-line-strong bg-card px-2.5 py-1.5 text-[13px] leading-5 text-ink-2 shadow-[0_12px_32px_rgb(0_0_0/0.45)]',
+          noteClassName,
+        )}
       >
         {note}
       </div>,

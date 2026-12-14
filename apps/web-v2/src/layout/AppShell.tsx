@@ -1,11 +1,18 @@
 import type { Me, Sound } from '@dnd/shared';
 import {
-  CircleUserRound,
+  ChevronDown,
   Compass,
+  Download,
   LibraryBig,
   Map as MapIcon,
+  Menu as MenuIcon,
+  ScrollText,
   Settings,
   ShieldCheck,
+  Tags,
+  Sparkles,
+  UserRound,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -38,26 +45,46 @@ interface NavItem {
   icon: LucideIcon;
   /** Other addresses under which this item shows as the current one. */
   also?: string[];
+  /** Pages listed under this group in the desktop rail. */
+  children?: NavItem[];
 }
 
 /**
- * The tab bar on phones: four places, Settings and Admin are reached from Profile. The user's
- * own sounds and mixes are the Library; what everyone shares, and the sources, are Discover.
+ * The tab bar on phones: four places. The Menu tab gathers everything about the account:
+ * Profile, Settings, Admin and the rest. The user's own sounds and mixes are the Library;
+ * what everyone shares, and the sources, are Discover.
  */
 const TABS: NavItem[] = [
   { to: '/scenes', label: 'nav.scenes', icon: MapIcon },
   { to: '/library', label: 'nav.library', icon: LibraryBig },
   { to: '/discover', label: 'nav.discover', icon: Compass },
   {
-    to: '/profile',
-    label: 'nav.profile',
-    icon: CircleUserRound,
-    also: ['/settings', '/admin', '/categories'],
+    to: '/menu',
+    label: 'nav.menu',
+    icon: MenuIcon,
+    also: ['/admin'],
   },
 ];
-/** The rail on wider screens has room for Settings and, for administrators, Admin. */
-const RAIL_EXTRA: NavItem[] = [{ to: '/settings', label: 'nav.settings', icon: Settings }];
-const ADMIN_NAV: NavItem = { to: '/admin', label: 'nav.admin', icon: ShieldCheck };
+/** The AI chat tab, shown only when the user has enabled AI. */
+const AI_TAB: NavItem = { to: '/assistant', label: 'nav.ai', icon: Sparkles };
+/** The pages listed under the Menu group in the desktop rail. */
+const MENU_CHILDREN: NavItem[] = [
+  { to: '/menu/profile', label: 'nav.profile', icon: UserRound },
+  { to: '/menu/settings/general', label: 'nav.settings', icon: Settings },
+  { to: '/menu/settings/ai', label: 'ai.title', icon: Sparkles },
+  { to: '/menu/categories', label: 'categories.label', icon: Tags },
+];
+/** The Admin group in the desktop rail appears for administrators. */
+const ADMIN_NAV: NavItem = {
+  to: '/admin',
+  label: 'nav.admin',
+  icon: ShieldCheck,
+  children: [
+    { to: '/admin/users', label: 'admin.users.title', icon: Users },
+    { to: '/admin/rules', label: 'admin.rules.title', icon: ScrollText },
+    { to: '/admin/sources', label: 'admin.sources.title', icon: Download },
+  ],
+};
 
 /** Sounds the player can play: the user's own and added ones, and the public ones to preview. */
 /** Discover's previews, at the player's master volume. */
@@ -69,6 +96,107 @@ function PlayerPreviews({ children }: { children: ReactNode }) {
 function playableSounds(own: Sound[], shared: Sound[]): Sound[] {
   const ids = new Set(own.map((s) => s.id));
   return [...own, ...shared.filter((s) => !ids.has(s.id))];
+}
+
+/** Small gradient tag marking the Assistant entry. */
+function AiBadge({ className }: { className?: string }) {
+  return (
+    <span
+      className={cx(
+        'shrink-0 rounded-[4px] bg-gradient-to-br from-fuchsia-400 to-indigo-500 px-1 py-px text-[9px] font-medium leading-3 text-white',
+        className,
+      )}
+    >
+      AI
+    </span>
+  );
+}
+
+function railLinkClass(isActive: boolean) {
+  return cx(
+    'flex h-11 items-center gap-3 rounded-[10px] text-[15px] leading-5 lg:justify-start lg:px-3',
+    'transition-[background-color,color] duration-150',
+    isActive
+      ? 'bg-raised text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]'
+      : 'text-ink-2 hover:bg-raised/60 hover:text-ink',
+  );
+}
+
+/**
+ * One rail entry: a plain link, or a collapsible group whose child pages expand
+ * underneath. A group stays open while one of its pages is the current one.
+ */
+function RailItem({ item, pathname }: { item: NavItem; pathname: string }) {
+  const { t } = useI18n();
+  const childActive = item.children?.some((child) => pathname.startsWith(child.to)) ?? false;
+  const [open, setOpen] = useState(false);
+  const expanded = open || childActive;
+  if (!item.children) {
+    return (
+      <li>
+        <NavLink to={item.to} title={t(item.label)} className={({ isActive }) => railLinkClass(isActive)}>
+          <Icon icon={item.icon} />
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="sr-only lg:not-sr-only">{t(item.label)}</span>
+            {item.label === 'nav.ai' && <AiBadge className="px-1.5 py-0.5 text-[10px] leading-3.5" />}
+          </span>
+        </NavLink>
+      </li>
+    );
+  }
+  return (
+    <li>
+      <NavLink
+        to={item.to}
+        title={t(item.label)}
+        aria-expanded={item.children ? expanded : undefined}
+        onClick={() => setOpen(true)}
+        className={({ isActive }) => railLinkClass(isActive)}
+      >
+        <Icon icon={item.icon} />
+        <span className="sr-only lg:not-sr-only">{t(item.label)}</span>
+        <span
+          role="button"
+          tabIndex={-1}
+          aria-hidden
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen((value) => !value);
+          }}
+          className="ml-auto flex shrink-0 items-center"
+        >
+          <Icon
+            icon={ChevronDown}
+            className={cx('transition-transform duration-150', expanded && 'rotate-180')}
+          />
+        </span>
+      </NavLink>
+      {expanded && (
+        <ul className="ml-4 my-2 flex flex-col gap-2 pl-1">
+          {item.children.map((child) => (
+            <li key={child.to}>
+              <NavLink
+                to={child.to}
+                end
+                title={t(child.label)}
+                className={({ isActive }) =>
+                  cx(
+                    'flex h-9 items-center gap-3 rounded-[10px] px-3 text-[14px] leading-5',
+                    'transition-[background-color,color] duration-150',
+                    isActive ? 'bg-raised text-ink' : 'text-ink-2 hover:bg-raised/60 hover:text-ink',
+                  )
+                }
+              >
+                <Icon icon={child.icon} />
+                <span className="sr-only lg:not-sr-only">{t(child.label)}</span>
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
 }
 
 /**
@@ -100,9 +228,12 @@ export function AppShell({ me }: { me: Me }) {
   // has to be added first.
   const ownIds = useMemo(() => new Set((own ?? []).map((s) => s.id)), [own]);
   const [newMixItems, setNewMixItems] = useState<ItemDraft[] | null>(null);
-  const rail = [
-    ...TABS.map((item) => ({ ...item, also: undefined })),
-    ...RAIL_EXTRA,
+  const tabs = me.aiEnabled
+    ? [...TABS.slice(0, -1), AI_TAB, TABS[TABS.length - 1]]
+    : TABS;
+  const rail: NavItem[] = [
+    ...tabs.slice(0, -1).map((item) => ({ ...item, also: undefined })),
+    { ...tabs[tabs.length - 1], also: undefined, children: MENU_CHILDREN },
     ...(me.role === 'admin' ? [ADMIN_NAV] : []),
   ];
   const isCurrent = (item: NavItem, active: boolean) =>
@@ -125,28 +256,11 @@ export function AppShell({ me }: { me: Me }) {
           </div>
           <ul className="flex flex-col gap-1 px-3">
             {rail.map((item) => (
-              <li key={item.to}>
-                <NavLink
-                  to={item.to}
-                  title={t(item.label)}
-                  className={({ isActive }) =>
-                    cx(
-                      'flex h-11 items-center justify-center gap-3 rounded-[10px] text-[15px] leading-5 lg:justify-start lg:px-3',
-                      'transition-[background-color,color] duration-150',
-                      isActive
-                        ? 'bg-raised text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]'
-                        : 'text-ink-2 hover:bg-raised/60 hover:text-ink',
-                    )
-                  }
-                >
-                  <Icon icon={item.icon} />
-                  <span className="sr-only lg:not-sr-only">{t(item.label)}</span>
-                </NavLink>
-              </li>
+              <RailItem key={item.to} item={item} pathname={pathname} />
             ))}
           </ul>
           <div className="mt-auto hidden px-5 pb-6 lg:block">
-            <NavLink to="/settings" className="block rounded-[10px]" aria-label={t('settings.storage')}>
+            <NavLink to="/menu/settings/storage" className="block rounded-[10px]" aria-label={t('settings.storage')}>
               <StorageMeter me={me} compact />
             </NavLink>
             <hr className="my-5 border-line" />
@@ -196,7 +310,7 @@ export function AppShell({ me }: { me: Me }) {
           className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-deep pb-[var(--safe-bottom)] lg:hidden"
         >
           <ul className="grid h-14 auto-cols-fr grid-flow-col">
-            {TABS.map((item) => (
+            {tabs.map((item) => (
               <li key={item.to} className="min-w-0">
                 <NavLink
                   to={item.to}
@@ -208,7 +322,10 @@ export function AppShell({ me }: { me: Me }) {
                   }
                 >
                   <Icon icon={item.icon} />
-                  <span className="max-w-full truncate">{t(item.label)}</span>
+                  <span className="flex max-w-full items-center gap-1">
+                    <span className="truncate">{t(item.label)}</span>
+                    {item.label === 'nav.ai' && <AiBadge />}
+                  </span>
                 </NavLink>
               </li>
             ))}

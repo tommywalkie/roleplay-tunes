@@ -3,11 +3,13 @@ import type { FastifyInstance } from 'fastify';
 import {
   deleteMeSchema,
   roleSchema,
+  setAiEnabledSchema,
   updateMeSchema,
   type Me,
   type PublicSettings,
 } from '@dnd/shared';
 import { requireUser, type UserRow } from '../auth.js';
+import { removeIntegrations } from '../ai.js';
 import { changelogUnseen, markChangelogSeen } from '../changelog.js';
 import { db } from '../db/index.js';
 import { images, users } from '../db/schema.js';
@@ -27,6 +29,8 @@ export function toMe(user: UserRow): Me {
     termsAcceptedAt: user.termsAcceptedAt?.toISOString() ?? null,
     changelogUnseen: changelogUnseen(user.changelogSeenVersion ?? null),
     avatarUrl: avatarUrl(user.avatarKey),
+    aiEnabled: user.aiEnabled ?? false,
+    aiDefaultProvider: user.aiDefaultProvider ?? null,
   };
 }
 
@@ -45,6 +49,8 @@ const meResponse = {
     termsAcceptedAt: { type: 'string', format: 'date-time', nullable: true },
     changelogUnseen: { type: 'boolean' },
     avatarUrl: { type: 'string', nullable: true, description: 'The profile picture, or null' },
+    aiEnabled: { type: 'boolean', description: 'Whether the user turned on the AI features' },
+    aiDefaultProvider: { type: 'string', nullable: true, description: 'The default AI integration' },
   },
 } as const;
 
@@ -63,6 +69,7 @@ export async function deleteUser(userId: string): Promise<void> {
   }
   detachImagesOf(userId);
   db.delete(users).where(eq(users.id, userId)).run();
+  removeIntegrations(userId);
   prune();
   await removeUserFiles(userId);
 }
@@ -130,6 +137,35 @@ export function accountRoutes(app: FastifyInstance) {
     const row = db
       .update(users)
       .set({ name, updatedAt: new Date() })
+      .where(eq(users.id, user.id))
+      .returning()
+      .get();
+    return toMe(row);
+  });
+
+  app.patch('/api/me/ai', {
+    schema: {
+      tags: ['account'],
+      summary: 'Toggle AI features',
+      description:
+        'Toggle Assistant and choose a personal integration.',
+      body: {
+        type: 'object',
+        required: ['enabled'],
+        properties: { enabled: { type: 'boolean' }, defaultProvider: { type: 'string', nullable: true } },
+      },
+      response: { 200: meResponse },
+    },
+  }, async (request) => {
+    const user = await requireUser(request);
+    const { enabled, defaultProvider } = parse(setAiEnabledSchema, request.body);
+    const row = db
+      .update(users)
+      .set({
+        aiEnabled: enabled,
+        ...(defaultProvider !== undefined ? { aiDefaultProvider: defaultProvider } : {}),
+        updatedAt: new Date(),
+      })
       .where(eq(users.id, user.id))
       .returning()
       .get();
