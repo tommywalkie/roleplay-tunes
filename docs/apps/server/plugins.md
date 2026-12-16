@@ -41,6 +41,7 @@ anything else the entry needs lives in it.
   "repository": { "type": "git", "url": "https://…" },        // optional: the plugin's code
   "description": { "en": "…", "fr": "…" },                    // optional: one short line per language
   "guide": { "en": "…", "fr": "…" },                          // optional: a longer guide per language (Markdown)
+  "agentDescription": { "en": "…" },                          // optional: what the source is for, written for the assistant
   "cachePolicy": { "fetch": 3600, "browse": 600, "cover": 86400 }, // optional: seconds, per type
   "features": ["pages", "albumCover", "trackCover", "preview", "metadata", "download"],
   "metadataFields": ["license", "artists", "year", "album", "description", "url"],
@@ -99,6 +100,8 @@ anything else the entry needs lives in it.
   the limit waits its turn; it never fails because of the limit. A type with no limit is not held.
 - `description` is a short, general line about the source; `guide` tells someone choosing a source
   what they will find there, the quality to expect and any warning (loud sounds, …).
+  `agentDescription` is a separate line written for the assistant: which kinds of sounds the source
+  holds and when to reach for it.
 - `cachePolicy` sets, in seconds, how long things are cached (`0`: never). What `listPage`,
   `searchPage`, `getAlbum` and `getTrack` return is kept for
   the shortest of `fetch` and `browse`; covers for `cover`. A type it does not name uses the

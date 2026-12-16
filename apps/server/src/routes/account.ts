@@ -1,10 +1,12 @@
 import { eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import {
+  assistantPreferencesSchema,
   deleteMeSchema,
   roleSchema,
   setAiEnabledSchema,
   updateMeSchema,
+  type AssistantPreferences,
   type Me,
   type PublicSettings,
 } from '@dnd/shared';
@@ -31,6 +33,9 @@ export function toMe(user: UserRow): Me {
     avatarUrl: avatarUrl(user.avatarKey),
     aiEnabled: user.aiEnabled ?? false,
     aiDefaultProvider: user.aiDefaultProvider ?? null,
+    aiPreferences: user.aiPreferences
+      ? (assistantPreferencesSchema.parse(JSON.parse(user.aiPreferences)) as AssistantPreferences)
+      : null,
   };
 }
 
@@ -51,6 +56,7 @@ const meResponse = {
     avatarUrl: { type: 'string', nullable: true, description: 'The profile picture, or null' },
     aiEnabled: { type: 'boolean', description: 'Whether the user turned on the AI features' },
     aiDefaultProvider: { type: 'string', nullable: true, description: 'The default AI integration' },
+    aiPreferences: { type: ['object', 'null'], additionalProperties: true, description: 'The assistant permissions, or null' },
   },
 } as const;
 
@@ -152,18 +158,25 @@ export function accountRoutes(app: FastifyInstance) {
       body: {
         type: 'object',
         required: ['enabled'],
-        properties: { enabled: { type: 'boolean' }, defaultProvider: { type: 'string', nullable: true } },
+        properties: {
+          enabled: { type: 'boolean' },
+          defaultProvider: { type: 'string', nullable: true },
+          preferences: { type: ['object', 'null'], additionalProperties: true },
+        },
       },
       response: { 200: meResponse },
     },
   }, async (request) => {
     const user = await requireUser(request);
-    const { enabled, defaultProvider } = parse(setAiEnabledSchema, request.body);
+    const { enabled, defaultProvider, preferences } = parse(setAiEnabledSchema, request.body);
     const row = db
       .update(users)
       .set({
         aiEnabled: enabled,
         ...(defaultProvider !== undefined ? { aiDefaultProvider: defaultProvider } : {}),
+        ...(preferences !== undefined
+          ? { aiPreferences: preferences === null ? null : JSON.stringify(preferences) }
+          : {}),
         updatedAt: new Date(),
       })
       .where(eq(users.id, user.id))

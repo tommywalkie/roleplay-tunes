@@ -58,6 +58,11 @@ const envSchema = z.object({
    */
   PLUGINS_BROWSER_URL: z.url().optional().or(z.literal('').transform(() => undefined)),
   /**
+   * A FlareSolverr instance (`http://flaresolverr:8191`) used to clear bot-check pages for the
+   * downloader plugins. Empty: bot-checked pages are reported as such.
+   */
+  FLARESOLVERR_URL: z.url().optional().or(z.literal('').transform(() => undefined)),
+  /**
    * The server's cache. `node-cache` (the default): in-process, gone with the process. `redis`:
    * an external store reached over the Redis protocol (Redis, Valkey, KVRocks). See CACHE_STORE_URL.
    */
@@ -124,6 +129,8 @@ export interface Config {
   pluginCallTimeoutMs: number;
   /** CDP address of a browser to connect to, or undefined to launch a local one. */
   pluginsBrowserUrl: string | undefined;
+  /** Base URL of a FlareSolverr instance, or undefined to leave bot checks to the browser alone. */
+  flaresolverrUrl: string | undefined;
   /** The server's cache (used by the downloader plugins' requests, among others). */
   cache: CacheSettings;
   trustProxy: boolean;
@@ -255,6 +262,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
     pluginRequestTimeoutMs: env.PLUGIN_REQUEST_TIMEOUT_MS,
     pluginCallTimeoutMs: env.PLUGIN_CALL_TIMEOUT_MS,
     pluginsBrowserUrl: env.PLUGINS_BROWSER_URL || undefined,
+    flaresolverrUrl: env.FLARESOLVERR_URL || undefined,
     cache: {
       mode: cacheMode,
       storeUrl: env.CACHE_STORE_URL || undefined,

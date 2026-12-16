@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, type LucideIcon } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { cx, Icon } from './ui';
 
@@ -11,10 +11,13 @@ import { cx, Icon } from './ui';
  */
 export function Disclosure({
   title,
+  icon,
   defaultOpen = false,
   children,
 }: {
   title: string;
+  /** An icon shown before the title, when the section has one. */
+  icon?: LucideIcon;
   defaultOpen?: boolean;
   children: ReactNode;
 }) {
@@ -27,8 +30,12 @@ export function Disclosure({
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((v) => !v)}
-        className="flex min-h-11 items-center gap-2 rounded-[14px] px-4 text-left text-[14px] leading-5 font-medium text-ink transition-colors duration-150 ease-out hover:bg-raised/60"
+        className={cx(
+          'flex min-h-11 items-center gap-2 rounded-[14px] px-4 text-left text-[14px] leading-5 font-medium text-ink transition-colors duration-150 ease-out hover:bg-raised/60',
+          open && 'rounded-b-none bg-raised/60',
+        )}
       >
+        {icon && <Icon icon={icon} className="size-4 shrink-0 text-ink-2" />}
         {title}
         <Icon
           icon={ChevronDown}

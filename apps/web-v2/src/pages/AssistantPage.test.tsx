@@ -53,11 +53,11 @@ function setup(enabled = true) {
   return { user: userEvent.setup(), chat, savedActions: () => actions };
 }
 
-it('disables the composer when the only provider is disabled', async () => {
+it('hides the composer when the only provider is disabled', async () => {
   setup(false);
   await screen.findByText('Connect an integration to start chatting');
-  expect(screen.getByRole('textbox')).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument();
 });
 
 it('sends the chosen model and stops a streaming response', async () => {

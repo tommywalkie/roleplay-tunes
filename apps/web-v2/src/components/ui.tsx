@@ -1,4 +1,4 @@
-import { ChevronDown, LoaderCircle, Search, type LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, LoaderCircle, Search, type LucideIcon } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -158,6 +158,50 @@ export function TextInput({ className, ...rest }: InputHTMLAttributes<HTMLInputE
 }
 
 /** The platform's own select (a wheel on phones), dressed like the text fields. */
+/**
+ * A styled boolean checkbox: a real input (so it stays keyboard- and AT-accessible), visually a
+ * bordered box that fills with the accent lamp and a check when on.
+ */
+export function Checkbox({
+  label,
+  checked,
+  onChange,
+  className,
+  ...rest
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'checked' | 'onChange'>) {
+  return (
+    <label
+      className={cx(
+        'flex w-fit cursor-pointer items-center gap-2 text-[13px] leading-5 text-ink-2',
+        className,
+      )}
+    >
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="peer sr-only"
+        {...rest}
+      />
+      <span
+        aria-hidden
+        className={cx(
+          'flex size-5 shrink-0 items-center justify-center rounded-[6px] border border-line-strong bg-deep text-transparent transition-colors duration-150',
+          'peer-checked:border-lamp peer-checked:bg-lamp peer-checked:text-lamp-ink',
+          'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-lamp',
+        )}
+      >
+        <Icon icon={Check} className="size-3.5" />
+      </span>
+      {label}
+    </label>
+  );
+}
+
 export function Select({ className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <span className="relative block">

@@ -234,6 +234,7 @@ export function MixEditor({
   const original = mix?.illustration ?? { type: 'none' as const };
   const [name, setName] = useState(mix?.name ?? '');
   const [description, setDescription] = useState(mix?.description ?? '');
+  const [agentDescription, setAgentDescription] = useState(mix?.agentDescription ?? '');
   const [isPublic, setIsPublic] = useState(mix?.isPublic ?? false);
   /** A playlist's crossfade between its sounds, the last into the first too; 0 = back to back. */
   const [crossfade, setCrossfade] = useState(mix?.crossfadeSec ?? 0);
@@ -406,6 +407,7 @@ export function MixEditor({
         body: {
           name: name.trim(),
           description,
+          agentDescription,
           isPublic,
           // The kind is set once, when it is created.
           ...(mix ? {} : { kind }),
@@ -520,6 +522,15 @@ export function MixEditor({
             onChange={setDescription}
             maxLength={DESCRIPTION_MAX}
             error={fields?.description}
+          />
+
+          <TextArea
+            label={t('common.agentDescription')}
+            value={agentDescription}
+            onChange={setAgentDescription}
+            maxLength={DESCRIPTION_MAX}
+            hint={t('common.agentDescription.hint')}
+            error={fields?.agentDescription}
           />
 
           <VisibilityField

@@ -24,7 +24,7 @@ import { FALLBACK_ICONS, KIND_ICONS, MODE_ICONS, MODE_LABELS, MODE_ORDER } from 
 import { PickField } from '../components/PickField';
 import { useToast } from '../components/Toasts';
 import { SOUND_DETAILS, type SoundMetaKey } from '../components/SoundDetails';
-import { Button, ErrorNote, Fader, Field, Percent, Segmented, TextInput } from '../components/ui';
+import { Button, Checkbox, ErrorNote, Fader, Field, Percent, Segmented, TextInput } from '../components/ui';
 import { useI18n } from '../i18n';
 import type { MessageKey } from '../i18n/translations/en';
 import { EditorFooter } from './EditorFooter';
@@ -76,6 +76,8 @@ export function SoundEditor({
   const setMetaField = (key: SoundMetaKey, value: string) =>
     setMeta((written) => ({ ...written, [key]: value }));
   const [description, setDescription] = useState(sound.description ?? '');
+  const [agentDescription, setAgentDescription] = useState(sound.agentDescription ?? '');
+  const [aiGenerated, setAiGenerated] = useState(sound.aiGenerated);
   const [license, setLicense] = useState(sound.license ?? '');
   const [isPublic, setIsPublic] = useState(sound.isPublic);
   const [illustration, setIllustration] = useState<IllustrationDraft>(sound.illustration);
@@ -154,6 +156,8 @@ export function SoundEditor({
     const body: UpdateSoundRequest = {
       name: name.trim(),
       description,
+      agentDescription,
+      aiGenerated,
       license,
       ...meta,
       isPublic,
@@ -262,6 +266,21 @@ export function SoundEditor({
             onChange={setDescription}
             maxLength={DESCRIPTION_MAX}
             error={fields?.description}
+          />
+
+          <TextArea
+            label={t('common.agentDescription')}
+            value={agentDescription}
+            onChange={setAgentDescription}
+            maxLength={DESCRIPTION_MAX}
+            hint={t('common.agentDescription.hint')}
+            error={fields?.agentDescription}
+          />
+
+          <Checkbox
+            label={t('sounds.aiGenerated')}
+            checked={aiGenerated}
+            onChange={setAiGenerated}
           />
         </Disclosure>
 

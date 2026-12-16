@@ -28,6 +28,11 @@
       "propertyNames": { "type": "string" },
       "additionalProperties": { "type": "string" }
     },
+    "agentDescription": {
+      "type": "object",
+      "propertyNames": { "type": "string" },
+      "additionalProperties": { "type": "string" }
+    },
     "cachePolicy": {
       "type": "object",
       "propertyNames": { "type": "string" },

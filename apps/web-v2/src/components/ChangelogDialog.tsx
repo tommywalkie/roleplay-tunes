@@ -30,6 +30,19 @@ export function ChangelogDialog({ onClose }: { onClose: () => void }) {
     <Dialog
       title={t('changelog.title')}
       onClose={close}
+      toolbar={
+        roadmap ? (
+          <Segmented<Tab>
+            label={t('changelog.title')}
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'releases', label: t('changelog.releases') },
+              { value: 'roadmap', label: t('changelog.roadmap') },
+            ]}
+          />
+        ) : undefined
+      }
       footer={
         <Button variant="primary" onClick={close} className="ml-auto">
           {t('common.close')}
@@ -42,17 +55,6 @@ export function ChangelogDialog({ onClose }: { onClose: () => void }) {
         <p className="text-[14px] leading-5 text-danger">{t('common.loadFailed')}</p>
       ) : (
         <div className="flex flex-col gap-4">
-          {roadmap && (
-            <Segmented<Tab>
-              label={t('changelog.title')}
-              value={tab}
-              onChange={setTab}
-              options={[
-                { value: 'releases', label: t('changelog.releases') },
-                { value: 'roadmap', label: t('changelog.roadmap') },
-              ]}
-            />
-          )}
           {roadmap && tab === 'roadmap' ? (
             <div
               className="rich-text rounded-[14px] border border-line bg-deep p-4 sm:p-5"

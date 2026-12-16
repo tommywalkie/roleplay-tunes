@@ -48,7 +48,7 @@ describe('readTurn', () => {
   });
 });
 
-it('chatModels filters out non-text and non-tool models, deduplicates IDs and distinguishes shared names', () => {
+it('chatModels filters out non-text and non-tool models, deduplicates IDs and falls back to the key for shared names', () => {
   expect(chatModels([
     { id: 'a', name: 'Chat', supported_parameters: ['tools'] },
     { id: 'a', name: 'Chat' },
@@ -59,5 +59,5 @@ it('chatModels filters out non-text and non-tool models, deduplicates IDs and di
     { id: 'plain', capabilities: { function_calling: false } },
     { id: 'legacy', capabilities: { completion_chat: false } },
     { id: 'vendor/embedding-v2' },
-  ])).toEqual([{ id: 'a', name: 'Chat (a)' }, { id: 'b', name: 'Chat (b)' }]);
+  ])).toEqual([{ id: 'a', name: 'a' }, { id: 'b', name: 'b' }]);
 });

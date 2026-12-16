@@ -1,5 +1,5 @@
 import type { Me } from '@dnd/shared';
-import { Plus } from 'lucide-react';
+import { FunnelX, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useMixes, useScenes, useSounds } from '../api/hooks';
 import { SceneTile } from '../board/tiles';
@@ -64,7 +64,15 @@ export function ScenesPage({ me }: { me: Me }) {
             body={t('scenes.empty.body')}
           />
         ) : found.length === 0 ? (
-          <NoMatch query={query.trim()} />
+          query.trim() ? (
+            <NoMatch query={query.trim()} />
+          ) : (
+            <EmptyState
+              icon={FunnelX}
+              title={t('view.filteredOut')}
+              action={<Button onClick={() => setCategoryIds([])}>{t('view.reset')}</Button>}
+            />
+          )
         ) : (
           <div className={cx('pb-16 lg:pb-0', pages.motion)}>
             <TileGrid ref={setGrid} label={tn('count.scenes', found.length)}>

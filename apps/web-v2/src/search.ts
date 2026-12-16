@@ -13,6 +13,8 @@ export interface SearchableItem {
   id: string;
   name: string;
   description?: string | null;
+  /** The assistant-written description; searchable like the plain description. */
+  agentDescription?: string | null;
   artists?: string | null;
   movie?: string | null;
   game?: string | null;
@@ -37,6 +39,7 @@ export function buildIndex<T extends SearchableItem>(items: T[]): Fuse<T> {
       { name: 'game', weight: 0.05 },
       { name: 'tv', weight: 0.04 },
       { name: 'description', weight: 0.02 },
+      { name: 'agentDescription', weight: 0.03 },
       { name: 'license', weight: 0.01 },
       { name: 'ownerName', weight: 0.005 },
     ],

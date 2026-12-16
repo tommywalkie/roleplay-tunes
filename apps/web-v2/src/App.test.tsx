@@ -224,7 +224,7 @@ describe('App', () => {
     stubFetch();
     const user = renderApp('/discover');
 
-    const sources = await screen.findByRole('list', { name: 'Sources' });
+    const sources = await screen.findByRole('list', { name: 'Plugins' });
     expect(within(sources).getAllByRole('link')[0]).toHaveTextContent('Public library');
     await user.click(screen.getByRole('link', { name: 'Public library' }));
     expect(await screen.findByRole('heading', { name: 'Public library' })).toBeInTheDocument();

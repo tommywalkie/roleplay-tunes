@@ -54,6 +54,7 @@ export function invalidateItems(qc: QueryClient) {
     keys.discover,
     keys.images,
     keys.synonyms,
+    keys.categories,
   ]) {
     void qc.invalidateQueries({ queryKey: key });
   }

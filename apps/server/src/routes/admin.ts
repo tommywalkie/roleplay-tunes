@@ -422,6 +422,7 @@ export function adminRoutes(app: FastifyInstance) {
           limitAudioDurationSec: users.limitAudioDurationSec,
           limitImageFileBytes: users.limitImageFileBytes,
           limitMixItems: users.limitMixItems,
+          aiPreferences: users.aiPreferences,
         })
         .from(users)
         .orderBy(users.createdAt)

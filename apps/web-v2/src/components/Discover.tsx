@@ -388,7 +388,7 @@ export function BrowseRow({
       }}
     >
       {illustration && illustration.type !== 'none' ? (
-        <Thumb value={illustration} fallback={fallback} size="size-11" className="shrink-0" />
+        <Thumb value={illustration} fallback={fallback} size="size-11" className="shrink-0 bg-deep!" />
       ) : (
         <Cover src={icon} fallback={fallback} fit="icon" />
       )}

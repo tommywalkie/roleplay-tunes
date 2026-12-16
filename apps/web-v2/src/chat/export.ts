@@ -5,8 +5,15 @@ import type { Turn } from './Timeline';
 type Translate = I18n['t'];
 export function actionLabel(action: ThreadAction, t: Translate) {
   switch (action.kind) {
+    case 'start':
+      return action.provider && action.model
+        ? t('chat.newConversationModel', { model: action.model, provider: action.provider })
+        : t('chat.newConversation');
     case 'model':
-      return t('chat.selectedModel', { model: action.model, provider: action.provider });
+      // A model action without a previous choice opens the thread rather than changing model.
+      return action.from
+        ? t('chat.selectedModel', { model: action.model, provider: action.provider })
+        : t('chat.newConversationModel', { model: action.model, provider: action.provider });
     case 'approve':
       return t('chat.approved');
     case 'decline':
@@ -95,17 +102,24 @@ export function threadMarkdown(turns: Turn[], actions: ThreadAction[]) {
   function event(action: ThreadAction) {
     const label =
       action.kind === 'model'
-        ? `Selected ${action.model} on ${action.provider}`
-        : {
-            stop: 'You stopped the response',
-            approve: 'You approved this action',
-            decline: 'You declined this action',
-          }[action.kind];
+        ? action.from
+          ? `Selected ${action.model} on ${action.provider}`
+          : `New conversation with ${action.model} on ${action.provider}`
+        : action.kind === 'start'
+          ? action.provider && action.model
+            ? `New conversation with ${action.model} on ${action.provider}`
+            : 'New conversation'
+          : {
+              stop: 'You stopped the response',
+              approve: 'You approved this action',
+              decline: 'You declined this action',
+            }[action.kind];
     sections.push(`> ${action.at} ${label}`);
   }
   for (let i = 0; i <= turns.length; i++) {
-    const events = actions.filter((a) => a.turn === i);
-    events.filter((a) => a.kind === 'model').forEach(event);
+    // Notifications only exist once the thread has at least one message.
+    const events = turns.length ? actions.filter((a) => a.turn === i) : [];
+    events.filter((a) => a.kind === 'model' || a.kind === 'start').forEach(event);
     const turn = turns[i];
     if (!turn) break;
     sections.push('## You', turn.question, '## Assistant', `${turn.provider} (${turn.model})`);
