@@ -211,7 +211,7 @@ function LocalSourceRow({ source, onEdit }: { source: AdminLocalSource; onEdit: 
       : tn('admin.local.files', source.fileCount);
   return (
     <li className="flex items-center gap-3 border-t border-line pt-3 first:border-t-0 first:pt-0">
-      <Thumb value={source.illustration} fallback={FolderOpen} size="size-11" className="shrink-0" />
+      <Thumb value={source.illustration} fallback={FolderOpen} size="size-11" className="shrink-0 bg-deep!" />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-[15px] leading-5 font-medium text-ink">{source.name}</span>
         <span className="truncate font-mono text-[12px] leading-5 text-ink-2" title={source.path}>

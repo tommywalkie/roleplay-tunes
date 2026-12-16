@@ -6,7 +6,7 @@ import { api, ApiError } from '../api/client';
 import { usePlayer } from '../audio/player';
 import { usePreviews } from '../audio/previews';
 import { useI18n } from '../i18n';
-import { requiresApproval, type Preferences } from './AssistantSettings';
+import { permissionOf, requiresApproval, sourceMode, type Preferences } from './AssistantSettings';
 import { executeTool, parseCommand } from './tools';
 import type { Step, Turn } from './Timeline';
 
@@ -17,7 +17,7 @@ function failure(e: unknown) {
 }
 
 export function useAssistant(prefs: Preferences, enabled: boolean, refresh: () => void) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const player = usePlayer();
   const previews = usePreviews();
   const qc = useQueryClient();
@@ -55,7 +55,11 @@ export function useAssistant(prefs: Preferences, enabled: boolean, refresh: () =
     if (active.current || saving) return;
     thread.current = { id: saved?.id ?? '', revision: saved?.revision ?? 0 };
     setTurns(saved?.turns ?? []);
-    setActions(saved?.actions ?? []);
+    // A brand-new thread starts with a plain "new conversation" marker; the first sent
+    // turn replaces it with one that names the chosen provider and model.
+    setActions(
+      saved?.actions ?? [{ kind: 'start', turn: 0, at: new Date().toISOString() }],
+    );
     setSaveError('');
   }
   function changeModel(
@@ -75,8 +79,20 @@ export function useAssistant(prefs: Preferences, enabled: boolean, refresh: () =
   preferences.current = prefs;
   const stop = () => active.current?.abort('user');
   useEffect(() => () => active.current?.abort(), [enabled]);
+  const pendingApprove = useRef<{ approve: (ok: boolean) => void; messages: AssistantMessage[] } | null>(null);
+
   async function send(question: string, provider: string, model: string) {
-    if (!enabled || active.current || !question.trim()) return;
+    if (!enabled || !question.trim()) return;
+    // A message sent while a permission prompt is pending dismisses the prompt (declines the
+    // action) and joins the CURRENT turn as a user message — no new turn is started.
+    if (active.current) {
+      if (pendingApprove.current) {
+        pendingApprove.current.messages.push({ role: 'user', content: question.trim() });
+        pendingApprove.current.approve(false);
+        pendingApprove.current = null;
+      }
+      return;
+    }
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
@@ -111,7 +127,14 @@ export function useAssistant(prefs: Preferences, enabled: boolean, refresh: () =
     }
     messages.push({ role: 'user', content: question });
     const steps: Step[] = [];
-    const events = [...actions];
+    const events: ThreadAction[] = [...actions.filter((a) => a.kind !== 'start')];
+    // The first turn opens the thread: a start marker naming the model, unless the user
+    // already picked one (that pick is a from-less model action, shown the same way).
+    if (
+      !turns.length &&
+      !events.some((a) => a.kind === 'model' && a.turn === 0 && !a.from)
+    )
+      events.push({ kind: 'start', turn: 0, at: new Date().toISOString(), provider, model });
     function record(action: ThreadAction) {
       events.push(action);
       setActions([...events]);
@@ -127,6 +150,9 @@ export function useAssistant(prefs: Preferences, enabled: boolean, refresh: () =
       const last = steps.at(-1);
       if (last?.kind === 'reasoning') steps[steps.length - 1] = { ...last, active: false };
     }
+    // Hard per-turn caps, enforced here rather than in the prompt (see the tool loop).
+    let batchUsed: { library: boolean; public: boolean } | null = null;
+    let searchCount = 0;
     try {
       for (;;) {
         signal.throwIfAborted();
@@ -146,22 +172,51 @@ export function useAssistant(prefs: Preferences, enabled: boolean, refresh: () =
           return;
         }
         messages.push(reply);
+        batchUsed ??= { library: false, public: false };
         for (const call of reply.tool_calls) {
           signal.throwIfAborted();
           const { name, arguments: input } = call.function;
           const row = { kind: 'tool' as const, id: call.id, name, input };
           const index = steps.push(row) - 1;
+          if (name === 'batchSearchLibrary' || name === 'batchSearchPublic') {
+            const which = name === 'batchSearchLibrary' ? 'library' : 'public';
+            if (batchUsed[which]) {
+              const output = '{"error":"One batch search per library per turn is enough. Run searchLibrary or searchPublic only on the queries that had results."}';
+              steps[index] = { ...row, output, failed: true };
+              publish();
+              messages.push({ role: 'tool', tool_call_id: call.id, name, content: output });
+              continue;
+            }
+            batchUsed[which] = true;
+          } else if (name === 'searchLibrary' || name === 'searchPublic') {
+            searchCount++;
+            if (searchCount > 3) {
+              const output = '{"error":"Search budget for this turn is used (3 searches). Work with what you found, or ask the user a focused question."}';
+              steps[index] = { ...row, output, failed: true };
+              publish();
+              messages.push({ role: 'tool', tool_call_id: call.id, name, content: output });
+              continue;
+            }
+          }
           publish();
           let result: unknown;
           try {
             const command = parseCommand(name, input);
-            if (requiresApproval(preferences.current, command.name)) {
+            const prefs = preferences.current;
+            const sourceId = 'sourceId' in command.args ? String(command.args.sourceId) : undefined;
+            if (
+              permissionOf(prefs, command.name) === 'deny' ||
+              (sourceId !== undefined && sourceMode(prefs, sourceId) === 'deny')
+            )
+              throw new Error('Refused by the assistant permissions.');
+            if (requiresApproval(prefs, command.name) || (sourceId !== undefined && sourceMode(prefs, sourceId) === 'ask')) {
               const approved = await new Promise<boolean>((resolve) => {
                 const cancel = () => resolve(false);
                 signal.addEventListener('abort', cancel, { once: true });
-                steps[index] = {
-                  ...row,
+                pendingApprove.current = {
+                  messages,
                   approve: (ok) => {
+                    pendingApprove.current = null;
                     signal.removeEventListener('abort', cancel);
                     record({
                       kind: ok ? 'approve' : 'decline',
@@ -172,13 +227,19 @@ export function useAssistant(prefs: Preferences, enabled: boolean, refresh: () =
                     resolve(ok);
                   },
                 };
+                steps[index] = { ...row, approve: pendingApprove.current.approve };
                 publish();
               });
               steps[index] = row;
               publish();
               if (!approved) throw new Error('User declined. Do not retry this action.');
             }
-            result = await executeTool(command, player, qc, signal, previews);
+            // An approved "ask first" source runs this once, as if set to auto.
+            const effective =
+              sourceId !== undefined && sourceMode(prefs, sourceId) === 'ask'
+                ? { ...prefs, sources: { ...prefs.sources, [sourceId]: 'auto' as const } }
+                : prefs;
+            result = await executeTool(command, player, qc, signal, previews, effective, locale);
           } catch (e) {
             result = { error: failure(e) };
           }
@@ -211,6 +272,8 @@ export function useAssistant(prefs: Preferences, enabled: boolean, refresh: () =
     turns,
     actions,
     busy: !!turns.at(-1)?.busy,
+    awaitingApproval:
+      !!turns.at(-1)?.busy && (turns.at(-1)?.steps ?? []).some((s) => s.kind === 'tool' && !!s.approve),
     stop,
     send,
     changeModel,

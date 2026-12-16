@@ -79,6 +79,7 @@ export const mixResponse = {
     id: { type: 'string' },
     name: { type: 'string' },
     description: { type: 'string', nullable: true },
+    agentDescription: { type: 'string', nullable: true, description: 'A description written for AI assistants' },
     isPublic: { type: 'boolean' },
     kind: {
       type: 'string',
@@ -125,6 +126,7 @@ const mixBody = {
   properties: {
     name: { type: 'string' },
     description: { type: 'string', nullable: true, maxLength: 500 },
+    agentDescription: { type: 'string', nullable: true, maxLength: 500 },
     isPublic: { type: 'boolean' },
     illustration: {
       type: 'object',
@@ -267,6 +269,7 @@ export function toMix(row: CountedMix, items: ItemRow[], view: MixView): Mix {
     id: row.id,
     name: row.name,
     description: row.description,
+    agentDescription: row.agentDescription,
     isPublic: row.isPublic,
     kind: row.kind,
     crossfadeSec: row.kind === 'playlist' ? (row.crossfadeSec ?? 0) : 0,
@@ -589,6 +592,7 @@ export function mixesRoutes(app: FastifyInstance) {
         .set({
           ...(body.name ? { name: body.name } : {}),
           ...(body.description !== undefined ? { description: body.description } : {}),
+          ...(body.agentDescription !== undefined ? { agentDescription: body.agentDescription } : {}),
           ...(body.isPublic !== undefined ? { isPublic: body.isPublic } : {}),
           ...(body.crossfadeSec !== undefined && current.kind === 'playlist'
             ? { crossfadeSec: body.crossfadeSec }

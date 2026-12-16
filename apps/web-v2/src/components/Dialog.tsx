@@ -37,6 +37,7 @@ export function Dialog({
   onClose,
   onSubmit,
   footer,
+  toolbar,
   children,
   fixedHeight = false,
   dismissible = true,
@@ -46,6 +47,8 @@ export function Dialog({
   /** When set, the dialog is a form and the footer's submit button triggers this. */
   onSubmit?: () => void;
   footer?: ReactNode;
+  /** Fixed row between the header and the scrolling body, e.g. a tab bar. */
+  toolbar?: ReactNode;
   children: ReactNode;
   /**
    * Keeps one height whatever the content, for pickers whose content loads or filters:
@@ -127,6 +130,7 @@ export function Dialog({
           </h2>
           {dismissible && <IconButton icon={X} label={t('common.close')} onClick={onClose} />}
         </header>
+        {toolbar && <div className="shrink-0 px-6 py-3">{toolbar}</div>}
         <div
           className={cx(
             'scroll-quiet flex min-h-0 flex-1 flex-col gap-6 px-6 py-6',

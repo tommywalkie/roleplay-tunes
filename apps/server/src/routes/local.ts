@@ -42,6 +42,7 @@ const sourceSchema = {
     id: { type: 'string' },
     name: { type: 'string' },
     description: { type: 'string', nullable: true },
+    agentDescription: { type: 'string', nullable: true, description: 'What the folder is for, written for AI assistants' },
     path: { type: 'string' },
     illustration: { type: 'object', additionalProperties: true },
     fileCount: { type: 'integer' },
@@ -130,6 +131,7 @@ export function localRoutes(app: FastifyInstance) {
           id,
           name: body.name,
           description: body.description ?? null,
+          agentDescription: body.agentDescription ?? null,
           path,
           ...(body.illustration ? illustrationValues(body.illustration, admin.id) : {}),
           createdAt: new Date(),
@@ -160,6 +162,7 @@ export function localRoutes(app: FastifyInstance) {
         .set({
           ...(body.name !== undefined ? { name: body.name } : {}),
           ...(body.description !== undefined ? { description: body.description } : {}),
+          ...(body.agentDescription !== undefined ? { agentDescription: body.agentDescription } : {}),
           ...(illustration ?? {}),
         })
         .where(eq(localSources.id, row.id))

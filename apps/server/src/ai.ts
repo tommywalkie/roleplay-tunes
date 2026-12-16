@@ -239,7 +239,9 @@ export function chatModels(data: ModelInfo[]): AiModel[] {
     names.add(name);
   }
   return [...models.values()].map((m) =>
-    repeated.has(m.name) ? { ...m, name: `${m.name} (${m.id})` } : m,
+    // A repeated name (several Mistral keys sharing one pretty name) falls back to the unique
+    // key alone, so each entry carries exactly one label.
+    repeated.has(m.name) ? { ...m, name: m.id } : m,
   );
 }
 

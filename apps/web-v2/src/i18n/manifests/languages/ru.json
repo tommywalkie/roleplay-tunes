@@ -211,6 +211,11 @@
       "ai": false,
       "translatorNotes": ""
     },
+    "admin.local.agentDescriptionHint": {
+      "ok": false,
+      "ai": false,
+      "translatorNotes": ""
+    },
     "admin.local.drive": {
       "ok": false,
       "ai": false,
@@ -902,6 +907,16 @@
       "translatorNotes": ""
     },
     "common.description": {
+      "ok": false,
+      "ai": false,
+      "translatorNotes": ""
+    },
+    "common.agentDescription": {
+      "ok": false,
+      "ai": false,
+      "translatorNotes": ""
+    },
+    "common.agentDescription.hint": {
       "ok": false,
       "ai": false,
       "translatorNotes": ""
@@ -2436,7 +2451,17 @@
       "ai": false,
       "translatorNotes": ""
     },
+    "nav.ai.mobile": {
+      "ok": false,
+      "ai": false,
+      "translatorNotes": ""
+    },
     "nav.discover": {
+      "ok": false,
+      "ai": false,
+      "translatorNotes": ""
+    },
+    "nav.discover.mobile": {
       "ok": false,
       "ai": false,
       "translatorNotes": ""
@@ -2446,7 +2471,17 @@
       "ai": false,
       "translatorNotes": ""
     },
+    "nav.library.mobile": {
+      "ok": false,
+      "ai": false,
+      "translatorNotes": ""
+    },
     "nav.menu": {
+      "ok": false,
+      "ai": false,
+      "translatorNotes": ""
+    },
+    "nav.menu.mobile": {
       "ok": false,
       "ai": false,
       "translatorNotes": ""
@@ -2462,6 +2497,11 @@
       "translatorNotes": ""
     },
     "nav.scenes": {
+      "ok": false,
+      "ai": false,
+      "translatorNotes": ""
+    },
+    "nav.scenes.mobile": {
       "ok": false,
       "ai": false,
       "translatorNotes": ""
@@ -3281,6 +3321,11 @@
       "ai": false,
       "translatorNotes": ""
     },
+    "sounds.aiGenerated": {
+      "ok": false,
+      "ai": false,
+      "translatorNotes": ""
+    },
     "sounds.noScenes": {
       "ok": false,
       "ai": false,
@@ -3836,6 +3881,65 @@
       "ai": false,
       "translatorNotes": ""
     },
+    "chat.permissions.hint": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.sourcePermissions": {
+      "ok": false,
+      "ai": false,
+      "translatorNotes": ""
+    },
+    "chat.sourcePermissions.hint": {
+      "ok": false,
+      "ai": false,
+      "translatorNotes": ""
+    },
+    "chat.sourcePermissions.empty": {
+      "ok": false,
+      "ai": false,
+      "translatorNotes": ""
+    },
+    "chat.perms.library": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perms.sources": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perms.player": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perms.save": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perms.organize": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perms.scenes": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.getLibrary": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.searchLibrary": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.batchSearchLibrary": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.batchSearchPublic": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.getItem": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.getItems": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.searchPublic": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.getSources": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.searchSources": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.previewSource": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.downloadSource": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.addPublic": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.getPlayer": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.listen": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.batchListen": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.setVolume": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.muteEntry": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.removeEntry": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.pause": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.stop": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.savePlayer": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.createMix": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.createPlaylist": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.editMetadata": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.searchIcons": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.editMix": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.deleteMix": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.setMixVolumes": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.listCategories": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.createCategory": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.editCategory": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.deleteCategory": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.listScenes": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.getScene": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.createScene": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.editScene": { "ok": false, "ai": false, "translatorNotes": "" },
+    "chat.perm.deleteScene": { "ok": false, "ai": false, "translatorNotes": "" },
     "chat.auto": {
       "ok": false,
       "ai": false,
@@ -3902,6 +4006,21 @@
       "translatorNotes": ""
     },
     "chat.history": {
+      "ok": false,
+      "ai": false,
+      "translatorNotes": ""
+    },
+    "chat.more": {
+      "ok": false,
+      "ai": false,
+      "translatorNotes": ""
+    },
+    "chat.newConversation": {
+      "ok": false,
+      "ai": false,
+      "translatorNotes": ""
+    },
+    "chat.newConversationModel": {
       "ok": false,
       "ai": false,
       "translatorNotes": ""
@@ -3976,6 +4095,7 @@
       "ai": false,
       "translatorNotes": ""
     },
+    "chat.contextUsage": { "ok": false, "ai": false, "translatorNotes": "" },
     "chat.tokens": {
       "ok": false,
       "ai": false,
@@ -4037,6 +4157,11 @@
       "translatorNotes": ""
     },
     "privacy.ai.body": {
+      "ok": false,
+      "ai": false,
+      "translatorNotes": ""
+    },
+    "privacy.data.ai": {
       "ok": false,
       "ai": false,
       "translatorNotes": ""

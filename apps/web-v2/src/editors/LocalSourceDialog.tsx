@@ -33,6 +33,7 @@ export function LocalSourceDialog({
   const remove = useDeleteLocalSource();
   const [name, setName] = useState(source?.name ?? '');
   const [description, setDescription] = useState(source?.description ?? '');
+  const [agentDescription, setAgentDescription] = useState(source?.agentDescription ?? '');
   const [illustration, setIllustration] = useState<IllustrationDraft>(
     source?.illustration ?? { type: 'none' },
   );
@@ -49,6 +50,7 @@ export function LocalSourceDialog({
     const details = {
       name: name.trim(),
       description,
+      agentDescription,
       ...(illustrationInput ? { illustration: illustrationInput } : {}),
     };
     save.mutate(
@@ -126,6 +128,15 @@ export function LocalSourceDialog({
           maxLength={DESCRIPTION_MAX}
           hint={t('admin.local.descriptionHint')}
           error={fields?.description}
+        />
+
+        <TextArea
+          label={t('common.agentDescription')}
+          value={agentDescription}
+          onChange={setAgentDescription}
+          maxLength={DESCRIPTION_MAX}
+          hint={t('admin.local.agentDescriptionHint')}
+          error={fields?.agentDescription}
         />
 
         <IllustrationField

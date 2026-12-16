@@ -20,6 +20,10 @@ This doc is a spec: the rules below are the behavior the app promises.
   icon.
 - **Description** (sounds and mixes) and **license** (sounds): a list of usual licenses or free
   text, worded per language.
+- **Assistant description** (sounds and mixes): another optional text, written for the assistant —
+  what the item is for and when to pick it. The assistant sees it in search results and item
+  details.
+- **AI-generated** (sounds): a checkbox, off by default, flagging audio an AI generated.
 
 ## Mix editor
 

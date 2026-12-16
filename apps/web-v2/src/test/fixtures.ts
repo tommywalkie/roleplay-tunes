@@ -8,6 +8,8 @@ export function makeSound(over: Partial<Sound> = {}): Sound {
     id,
     name: 'Tavern crowd',
     description: null,
+    agentDescription: null,
+    aiGenerated: false,
     license: null,
     artists: null,
     year: null,
@@ -52,6 +54,7 @@ export function makeMix(over: Partial<Mix> = {}): Mix {
     id: 'm1',
     name: 'Tavern evening',
     description: null,
+    agentDescription: null,
     isPublic: false,
     kind: 'mix',
     crossfadeSec: 0,
@@ -110,6 +113,7 @@ export function makeMe(over: Partial<Me> = {}): Me {
     avatarUrl: null,
     aiEnabled: false,
     aiDefaultProvider: null,
+    aiPreferences: null,
     ...over,
   };
 }

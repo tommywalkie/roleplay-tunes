@@ -6,7 +6,7 @@ import { Dialog } from './Dialog';
 import { Button, Icon } from './ui';
 
 /** The day the notice last changed. Bump it whenever the wording below changes. */
-const PRIVACY_UPDATED = '2026-11-19';
+const PRIVACY_UPDATED = '2026-12-16';
 
 /** One titled part of the notice. */
 function Section({
@@ -91,10 +91,17 @@ export function PrivacyDialog({ onClose }: { onClose: () => void }) {
             'privacy.data.session',
             'privacy.data.language',
             'privacy.data.items',
-            'privacy.data.aiKeys',
-            'privacy.data.aiThreads',
+            'privacy.data.ai',
           ]}
         />
+        <ul className="-mt-1 ml-[18px] flex flex-col gap-1.5">
+          {(['privacy.data.aiKeys', 'privacy.data.aiThreads'] as const).map((key) => (
+            <li key={key} className="flex items-start gap-2 text-[14px] leading-5 text-ink-2">
+              <span aria-hidden className="mt-2 size-1 shrink-0 rounded-full bg-ink-3" />
+              {t(key)}
+            </li>
+          ))}
+        </ul>
         <p className="text-[14px] leading-5 text-ink-2">{t('privacy.data.visibility')}</p>
       </Section>
 

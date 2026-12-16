@@ -1,39 +1,118 @@
-import { assistantTools, type AssistantTool } from '@dnd/shared';
-import { useState } from 'react';
-import { Link } from 'react-router';
+import {
+  assistantPreferencesSchema,
+  type AssistantPreferences,
+  type AssistantTool,
+  type Me,
+  type PermissionMode,
+} from '@dnd/shared';
+
+import { useQueryClient } from '@tanstack/react-query';
+
+import { useEffect, useMemo } from 'react';
+
+import { api } from '../api/client';
+
+import { keys, useMe } from '../api/hooks';
+
 import { Dialog } from '../components/Dialog';
+
 import { Check, X } from 'lucide-react';
-import { Segmented, Select } from '../components/ui';
+
+import { Segmented } from '../components/ui';
+
 import { useI18n } from '../i18n';
+
 import { writes } from './tools';
 
-export interface Preferences {
-  thoughts: boolean;
-  tools: boolean;
-  ask: Partial<Record<AssistantTool, boolean>>;
+export type Preferences = AssistantPreferences;
+export type { PermissionMode };
+
+/** Stored preferences predate the tri-state modes: booleans meant ask (true) or auto (false). */
+function migrateMode(value: unknown): PermissionMode | undefined {
+  if (value === true) return 'ask';
+  if (value === false) return 'auto';
+  if (value === 'auto' || value === 'ask' || value === 'deny') return value;
+  return undefined;
 }
+
+export const permissionOf = (prefs: Preferences, name: AssistantTool) =>
+  prefs.ask[name] ?? (writes.has(name) ? 'ask' : 'auto');
+
 export const requiresApproval = (prefs: Preferences, name: AssistantTool) =>
-  prefs.ask[name] ?? writes.has(name);
-export function usePreferences(id: string) {
-  const key = `assistant.preferences.${id}`;
-  const [prefs, set] = useState<Preferences>(() => {
+  permissionOf(prefs, name) === 'ask';
+
+export const sourceMode = (prefs: Preferences, sourceId: string): PermissionMode =>
+  prefs.sources[sourceId] ?? 'ask';
+
+const DEFAULT_PREFS: Preferences = { tools: true, thoughts: true, ask: {}, sources: {} };
+
+/** Reads stored preferences, migrating the old boolean modes (true meant ask, false auto). */
+function sanitize(value: unknown): Preferences {
+  const parsed = assistantPreferencesSchema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  const ask: Preferences['ask'] = {};
+  const sources: Preferences['sources'] = {};
+  if (value && typeof value === 'object') {
+    const v = value as Record<string, unknown>;
+    if (v.ask && typeof v.ask === 'object')
+      for (const [name, mode] of Object.entries(v.ask as Record<string, unknown>)) {
+        const migrated = migrateMode(mode);
+        if (migrated) ask[name] = migrated;
+      }
+    if (v.sources && typeof v.sources === 'object')
+      for (const [sourceId, mode] of Object.entries(v.sources as Record<string, unknown>)) {
+        const migrated = migrateMode(mode);
+        if (migrated) sources[sourceId] = migrated;
+      }
+  }
+  return {
+    thoughts: !value || typeof value !== 'object' || (value as { thoughts?: unknown }).thoughts !== false,
+    tools: !value || typeof value !== 'object' || (value as { tools?: unknown }).tools !== false,
+    ask,
+    sources,
+  };
+}
+
+/**
+ * The assistant's permissions for the signed-in user, persisted on their account
+ * (`PATCH /api/me/ai`), so they follow them across devices. Preferences stored in
+ * localStorage by older versions are migrated up once, then dropped.
+ */
+export function usePreferences() {
+  const { data: me } = useMe();
+  const qc = useQueryClient();
+  // Stable reference: consumers pass prefs to memoized components.
+  const prefs = useMemo(
+    () => (me?.aiPreferences ? sanitize(me.aiPreferences) : DEFAULT_PREFS),
+    [me?.aiPreferences],
+  );
+
+  useEffect(() => {
+    if (!me || me.aiPreferences !== null) return;
+    const key = `assistant.preferences.${me.id}`;
+    const raw = localStorage.getItem(key);
+    if (!raw) return;
     try {
-      const value = JSON.parse(localStorage.getItem(key) ?? 'null');
-      if (value?.ask && typeof value.ask === 'object') return value;
+      localStorage.removeItem(key);
+      const migrated = sanitize(JSON.parse(raw));
+      if (migrated === DEFAULT_PREFS) return;
+      void api<Me>('/api/me/ai', {
+        method: 'PATCH',
+        json: { enabled: me.aiEnabled, preferences: migrated },
+      }).then((updated) => qc.setQueryData(keys.me, updated));
     } catch {
-      /* Storage is optional. */
+      /* Nothing to migrate. */
     }
-    return { tools: true, thoughts: true, ask: {} };
-  });
+  }, [me?.id, me?.aiPreferences]);
+
   return {
     prefs,
     change: (next: Preferences) => {
-      set(next);
-      try {
-        localStorage.setItem(key, JSON.stringify(next));
-      } catch {
-        /* Session only. */
-      }
+      if (!me) return;
+      void api<Me>('/api/me/ai', {
+        method: 'PATCH',
+        json: { enabled: me.aiEnabled, preferences: next },
+      }).then((updated) => qc.setQueryData(keys.me, updated));
     },
   };
 }
@@ -47,9 +126,6 @@ export function AssistantSettings({
   return (
     <Dialog title={t('chat.settings')} onClose={close}>
       <div className="flex flex-col gap-4 text-[14px]">
-        <Link to="/menu/settings/ai" className="underline underline-offset-4">
-          {t('ai.title')}
-        </Link>
         {(['thoughts', 'tools'] as const).map((key) => (
           <div key={key} className="flex items-center justify-between gap-3">
             <span>{t(key === 'thoughts' ? 'chat.showThoughts' : 'chat.showTools')}</span>
@@ -66,23 +142,6 @@ export function AssistantSettings({
             </div>
           </div>
         ))}
-        <h3 className="border-t border-line pt-4 font-medium">{t('chat.permissions')}</h3>
-        <div className="flex flex-col gap-2">
-          {(Object.keys(assistantTools) as AssistantTool[]).map((name) => (
-            <label key={name} className="flex items-center justify-between gap-2">
-              <span className="font-mono text-[13px]">{name}</span>
-              <Select
-                value={requiresApproval(prefs, name) ? 'ask' : 'auto'}
-                onChange={(e) =>
-                  change({ ...prefs, ask: { ...prefs.ask, [name]: e.target.value === 'ask' } })
-                }
-              >
-                <option value="ask">{t('chat.ask')}</option>
-                <option value="auto">{t('chat.auto')}</option>
-              </Select>
-            </label>
-          ))}
-        </div>
       </div>
     </Dialog>
   );

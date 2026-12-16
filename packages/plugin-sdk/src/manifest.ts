@@ -135,6 +135,11 @@ export const manifestSchema = z.object({
    * will find, the quality to expect, how random it is, and any warning (loud sounds, …).
    */
   guide: z.record(z.string(), z.string()).optional(),
+  /**
+   * What the source is for, written for AI assistants, per language (`{ "en": "…", "fr": "…" }`):
+   * which kinds of sounds it holds, when to reach for it.
+   */
+  agentDescription: z.record(z.string(), z.string()).optional(),
   /** How long things may be cached, in seconds, per request type (see REQUEST_TYPES). */
   cachePolicy: z.record(z.string(), z.number().int().min(0)).optional(),
   /** What the plugin offers (see KNOWN_FEATURES). */

@@ -8,7 +8,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { memo, useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { ThreadAction } from '@dnd/shared';
 import { actionLabel } from './export';
 import { Button, cx, Icon } from '../components/ui';
@@ -175,7 +175,7 @@ function ActivityCard({
       )}
     >
       <details className="group" ref={disclosure}>
-        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-[12px] px-3 py-2 text-[13px] text-ink-2 hover:bg-raised">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-[12px] px-3 py-2 text-[13px] text-ink-2 hover:bg-raised group-open:rounded-b-none group-open:bg-raised group-open:text-ink group-open:hover:bg-raised">
           <Icon
             icon={pending ? LoaderCircle : icon}
             className={cx('size-4 shrink-0', pending && 'animate-spin', failed && 'text-danger')}
@@ -215,7 +215,9 @@ function Activity({ step, decision }: { step: Step; decision?: ThreadAction }) {
         open={!!step.active}
         pending={step.active}
       >
-        <p className="whitespace-pre-wrap text-[14px] leading-6">{text}</p>
+        <div className="text-[14px] leading-6">
+          <Markdown text={text} />
+        </div>
       </ActivityCard>
     );
   }
@@ -225,7 +227,7 @@ function Activity({ step, decision }: { step: Step; decision?: ThreadAction }) {
     <ActivityCard
       label={step.name}
       icon={step.failed ? TriangleAlert : step.approve ? Wrench : Check}
-      open={!!step.approve || !!step.failed}
+      open={!!step.approve}
       pending={pending}
       failed={step.failed}
       preview={toolPreview(step, t, tn, t('discover.noResults'))}
@@ -266,7 +268,7 @@ function Activity({ step, decision }: { step: Step; decision?: ThreadAction }) {
   );
 }
 
-export function Timeline({
+export const Timeline = memo(function Timeline({
   turn,
   prefs,
   actions,
@@ -285,7 +287,7 @@ export function Timeline({
         <Icon icon={Sparkles} className="mt-1 size-5 shrink-0 text-ink-2" />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           {turn.steps.map((step, i) => {
-            if (step.kind === 'text') return null;
+            // One pass, in stream order: a text phase between two tool calls stays between them.
             if (step.kind === 'reasoning' && !prefs.thoughts) return null;
             if (step.kind === 'tool' && !prefs.tools && !step.failed && !step.approve) return null;
             return (
@@ -296,9 +298,6 @@ export function Timeline({
               />
             );
           })}
-          {turn.steps.map((step, i) =>
-            step.kind === 'text' ? <Activity key={i} step={step} /> : null,
-          )}
           {turn.busy && !turn.steps.some((s) => s.kind === 'tool' && s.approve) && (
             <div role="status" className="flex items-center gap-2 py-1 text-[13px] text-ink-2">
               <Icon icon={LoaderCircle} className="size-4 animate-spin" />
@@ -319,4 +318,4 @@ export function Timeline({
       </div>
     </article>
   );
-}
+});

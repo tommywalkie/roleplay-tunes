@@ -42,6 +42,8 @@ import { PlayerPanel } from '../player/PlayerPanel';
 interface NavItem {
   to: string;
   label: MessageKey;
+  /** The phone tab bar's label: a short variant, since space there is tight. */
+  mobileLabel?: MessageKey;
   icon: LucideIcon;
   /** Other addresses under which this item shows as the current one. */
   also?: string[];
@@ -55,18 +57,24 @@ interface NavItem {
  * what everyone shares, and the sources, are Discover.
  */
 const TABS: NavItem[] = [
-  { to: '/scenes', label: 'nav.scenes', icon: MapIcon },
-  { to: '/library', label: 'nav.library', icon: LibraryBig },
-  { to: '/discover', label: 'nav.discover', icon: Compass },
+  { to: '/scenes', label: 'nav.scenes', mobileLabel: 'nav.scenes.mobile', icon: MapIcon },
+  { to: '/library', label: 'nav.library', mobileLabel: 'nav.library.mobile', icon: LibraryBig },
+  { to: '/discover', label: 'nav.discover', mobileLabel: 'nav.discover.mobile', icon: Compass },
   {
     to: '/menu',
     label: 'nav.menu',
+    mobileLabel: 'nav.menu.mobile',
     icon: MenuIcon,
     also: ['/admin'],
   },
 ];
 /** The AI chat tab, shown only when the user has enabled AI. */
-const AI_TAB: NavItem = { to: '/assistant', label: 'nav.ai', icon: Sparkles };
+const AI_TAB: NavItem = {
+  to: '/assistant',
+  label: 'nav.ai',
+  mobileLabel: 'nav.ai.mobile',
+  icon: Sparkles,
+};
 /** The pages listed under the Menu group in the desktop rail. */
 const MENU_CHILDREN: NavItem[] = [
   { to: '/menu/profile', label: 'nav.profile', icon: UserRound },
@@ -323,8 +331,7 @@ export function AppShell({ me }: { me: Me }) {
                 >
                   <Icon icon={item.icon} />
                   <span className="flex max-w-full items-center gap-1">
-                    <span className="truncate">{t(item.label)}</span>
-                    {item.label === 'nav.ai' && <AiBadge />}
+                    <span className="truncate tracking-tight">{t(item.mobileLabel ?? item.label)}</span>
                   </span>
                 </NavLink>
               </li>

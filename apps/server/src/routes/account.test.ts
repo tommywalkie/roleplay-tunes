@@ -53,6 +53,7 @@ describe('GET /api/me', () => {
     expect(Object.keys(body).sort()).toEqual([
       'aiDefaultProvider',
       'aiEnabled',
+      'aiPreferences',
       'avatarUrl',
       'changelogUnseen',
       'email',

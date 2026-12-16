@@ -136,7 +136,7 @@ describe('Discover', () => {
       '/api/downloaders/two/pages/all': () => json(200, page([track({ id: 'x', title: 'Wind howl' })])),
     });
     const user = renderDiscover('/discover');
-    const sources = await screen.findByRole('list', { name: 'Sources' });
+    const sources = await screen.findByRole('list', { name: 'Plugins' });
     await within(sources).findByText('Source Two');
     const rows = within(sources).getAllByRole('link');
     expect(rows.map((row) => row.querySelector('.font-medium')?.textContent)).toEqual([
@@ -171,7 +171,7 @@ describe('Discover', () => {
       ),
     });
     renderDiscover('/discover');
-    const sources = await screen.findByRole('list', { name: 'Sources' });
+    const sources = await screen.findByRole('list', { name: 'Plugins' });
     const row = (await within(sources).findByText('Server music')).closest('li')!;
     expect(row).toHaveTextContent('The table’s soundtrack');
     expect(row.querySelector('img')).toHaveAttribute('src', '/api/images/folder.webp');
@@ -187,7 +187,7 @@ describe('Discover', () => {
       ),
     });
     const user = renderDiscover('/discover');
-    const sources = await screen.findByRole('list', { name: 'Sources' });
+    const sources = await screen.findByRole('list', { name: 'Plugins' });
     await within(sources).findByRole('link', { name: 'Server music' });
     const rows = within(sources).getAllByRole('link');
     expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual([
@@ -229,7 +229,7 @@ describe('Discover', () => {
   it('says so when the address names no loaded source', async () => {
     stubFetch({ '/api/downloaders': list(downloader()) });
     renderDiscover('/discover/sources/gone');
-    expect(await screen.findByText('This source is not available')).toBeInTheDocument();
+    expect(await screen.findByText('This plugin is not available')).toBeInTheDocument();
   });
 
   it('ends a track subtitle with its length and size, when the source gives them', async () => {
@@ -372,7 +372,7 @@ describe('Discover', () => {
         }),
     });
     const user = renderDiscover('/discover/sources/src');
-    const pages = await screen.findByRole('list', { name: 'What this source offers' });
+    const pages = await screen.findByRole('list', { name: 'What this plugin offers' });
     expect(
       within(pages)
         .getAllByRole('link')
@@ -427,7 +427,7 @@ describe('Discover', () => {
     const user = renderDiscover('/discover/sources/src');
     // The source's guide heads its page, above the rows.
     expect(await screen.findByText('Mind the loud ones')).toBeInTheDocument();
-    const features = await screen.findByRole('list', { name: 'What this source offers' });
+    const features = await screen.findByRole('list', { name: 'What this plugin offers' });
     const rows = within(features).getAllByRole('link');
     expect(rows.map((row) => row.querySelector('.font-medium')?.textContent)).toEqual([
       'Field recordings',

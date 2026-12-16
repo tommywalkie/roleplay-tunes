@@ -87,7 +87,8 @@ export function Page({
   fill = false,
   children,
 }: {
-  title: string;
+  /** The page's heading; a page without one (the Assistant) still keeps its action row. */
+  title?: string;
   /** Quiet count next to the title. */
   meta?: string;
   /** One line under the title on what the page holds. */
@@ -134,28 +135,32 @@ export function Page({
                 <Icon icon={ArrowLeft} />
               </Link>
             )}
-            <div className="flex min-w-0 flex-col">
-              {parent && (
-                <Link
-                  to={parent.to}
-                  className="w-fit max-w-full truncate text-[12px] leading-4 text-ink-3 transition-colors duration-150 hover:text-ink"
-                >
-                  {parent.label}
-                </Link>
-              )}
-              <h1
-                className={cx(
-                  'min-w-0 font-medium',
-                  longTitle
-                    ? 'line-clamp-2 text-[20px] leading-[22px]'
-                    : parent
-                      ? 'truncate text-[22px] leading-7'
-                      : 'truncate text-[28px] leading-8',
+            {(title || parent) && (
+              <div className="flex min-w-0 flex-col">
+                {parent && (
+                  <Link
+                    to={parent.to}
+                    className="w-fit max-w-full truncate text-[12px] leading-4 text-ink-3 transition-colors duration-150 hover:text-ink"
+                  >
+                    {parent.label}
+                  </Link>
                 )}
-              >
-                {title}
-              </h1>
-            </div>
+                {title && (
+                  <h1
+                    className={cx(
+                      'min-w-0 font-medium',
+                      longTitle
+                        ? 'line-clamp-2 text-[20px] leading-[22px]'
+                        : parent
+                          ? 'truncate text-[22px] leading-7'
+                          : 'truncate text-[28px] leading-8',
+                    )}
+                  >
+                    {title}
+                  </h1>
+                )}
+              </div>
+            )}
             {meta && (
               <span className="shrink-0 pt-1.5 font-mono text-[12px] leading-4 text-ink-3 tabular-nums">
                 {meta}
@@ -552,7 +557,12 @@ export const PUBLIC_SOURCE_PATH = '/discover/public';
 
 export function NoMatch({ query }: { query: string }) {
   const { t } = useI18n();
-  return <EmptyState icon={SearchX} title={t('common.noMatch', { query })} />;
+  return (
+    <EmptyState
+      icon={SearchX}
+      title={query ? t('common.noMatch', { query }) : t('discover.noResults')}
+    />
+  );
 }
 
 /** What search looks through on an item: its name and the synonyms the user sees on it. */

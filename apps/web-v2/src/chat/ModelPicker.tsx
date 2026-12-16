@@ -1,6 +1,6 @@
 import type { AiProviderSettings } from '@dnd/shared';
 import { Check } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Dialog } from '../components/Dialog';
 import { matches } from '../components/Page';
 import { Icon, SearchField } from '../components/ui';
@@ -21,8 +21,14 @@ export function ModelPicker({ providers, selected, onSelect, onClear, onClose }:
 }) {
   const { t } = useI18n();
   const [search, setSearch] = useState('');
+  // The list filters only once the typing pauses, not on every keystroke.
+  const [debounced, setDebounced] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(search), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
   const filtered = providers.flatMap((p) =>
-    p.models.filter((m) => matches(`${p.name} ${m.name} ${m.id}`, search)).map((m) => ({ p, m })),
+    p.models.filter((m) => matches(`${p.name} ${m.name} ${m.id}`, debounced)).map((m) => ({ p, m })),
   );
   const row = 'flex w-full items-center justify-between gap-3 rounded-[8px] p-3 text-left hover:bg-raised';
   return (
@@ -57,7 +63,7 @@ export function ModelPicker({ providers, selected, onSelect, onClear, onClose }:
               </button>
             );
           })}
-          {!filtered.length && <p>{t('common.noMatch', { query: search })}</p>}
+          {!filtered.length && <p>{t('common.noMatch', { query: debounced })}</p>}
         </div>
       </div>
     </Dialog>
