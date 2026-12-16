@@ -6,6 +6,7 @@
 import { existsSync } from 'node:fs';
 import type { BrowseOptions } from '@dnd/plugin-sdk';
 import { config } from '../config.js';
+import { BOT_CHECK, solveWithFlareSolverr, solutionHeaders } from './flaresolverr.js';
 
 /** How long the browser stays up with nothing to do. */
 const IDLE_MS = 60_000;
@@ -131,15 +132,29 @@ export function browse(url: string, options: BrowseOptions = {}): Promise<Browse
 export function browseText(url: string, options: BrowseOptions = {}): Promise<string> {
   return withBrowser(async (context) => {
     const page = await context.newPage();
+    let html: string;
     try {
       await page.goto(url, {
         waitUntil: options.waitFor ?? 'domcontentloaded',
         timeout: options.timeoutMs ?? config.pluginRequestTimeoutMs,
       });
-      return await page.content();
+      html = await page.content();
     } finally {
       await page.close();
     }
+    // A bot-check interstitial: ask FlareSolverr for the clearance, retry once with it.
+    // Only when one is configured; otherwise the page is returned as-is.
+    if (BOT_CHECK.test(html)) {
+      const solution = await solveWithFlareSolverr(url);
+      if (solution) {
+        const answer = await context.request.get(url, {
+          headers: { ...solutionHeaders(solution), ...(options.headers ?? {}) },
+          timeout: options.timeoutMs ?? config.pluginRequestTimeoutMs,
+        });
+        html = await answer.body().then((b) => b.toString('utf8'));
+      }
+    }
+    return html;
   });
 }
 

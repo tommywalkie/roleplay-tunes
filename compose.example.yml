@@ -27,12 +27,19 @@ services:
       # Admin page. Chromium only answers a Host that is an IP or a `*.localhost` name, so
       # the service is named `browser.localhost` and reached by that name, with no fixed IP.
       PLUGINS_BROWSER_URL: http://browser.localhost:9222
+
+      # FlareSolverr (optional). When a source answers a bot-check page (Cloudflare and the
+      # like), the server asks FlareSolverr for the clearance cookies and User-Agent and
+      # retries once with them. Without this line, and without the `flaresolverr` service
+      # below, bot-checked pages are simply reported as such.
+      FLARESOLVERR_URL: http://flaresolverr:8191
     volumes:
       - data:/data # database, audio files and images: back this up
       - ./plugins:/plugins:ro # one folder per downloader plugin
     depends_on:
       - cache
       - browser.localhost
+      - flaresolverr
     networks:
       - roleplay-tunes
 
@@ -50,6 +57,15 @@ services:
   # a `*.localhost` name, and Docker resolves `browser.localhost` like any service name.
   browser.localhost:
     image: chromedp/headless-shell:stable
+    restart: unless-stopped
+    # Not published on the host: only the app reaches it.
+    networks:
+      - roleplay-tunes
+
+  # FlareSolverr (optional): solves bot-check pages for the downloader plugins when the
+  # browser alone cannot. Remove this service and the FLARESOLVERR_URL line to run without it.
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:latest
     restart: unless-stopped
     # Not published on the host: only the app reaches it.
     networks:
