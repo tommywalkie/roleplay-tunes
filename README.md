@@ -85,6 +85,6 @@ The contact form has two modes, set with `CONTACT_FORM_MODE`. The server reads i
 
 ## License
 
-Roleplay Tunes is open source, licensed under the **Apache License, Version 2.0** (`Apache-2.0`): see [`LICENSE`](LICENSE). The source lives at <https://github.com/tommywalkie/roleplay-tunes>.
+Roleplay Tunes is source-available, licensed under the **Permissive-P minus AO License** (`LicenseRef-PermissiveP-minus-A-O`), which excludes Anthropic and OpenAI: see [`LICENSE`](LICENSE). The source lives at <https://github.com/tommywalkie/roleplay-tunes>.
 
 The icon sets and fonts the app ships keep their own licences, listed in the app under Profile → Credits.

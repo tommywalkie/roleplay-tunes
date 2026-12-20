@@ -2,7 +2,7 @@
   "name": "@dnd/plugin-sdk",
   "version": "1.0.0",
   "private": true,
-  "license": "Apache-2.0",
+  "license": "LicenseRef-PermissiveP-minus-A-O",
   "author": "Tom Bazarnik",
   "repository": {
     "type": "git",
