@@ -122,7 +122,7 @@ export const fr: Messages = {
   'terms.intro.rules': 'Les règles ci-dessous sont celles de ce serveur.',
   'terms.intro.changed':
     'Les règles de ce serveur ont changé. Relisez-les et acceptez-les pour continuer à l’utiliser.',
-  'terms.intro.license': 'licence Apache, version 2.0',
+  'terms.intro.license': 'Permissive-P minus A License (Anthropic)',
   'terms.empty': 'Aucune règle n’a encore été écrite dans cette langue',
   'terms.accept': 'J’accepte',
   'terms.signOut': 'Se déconnecter',

@@ -100,7 +100,7 @@ export const zh: Partial<Messages> = {
   'terms.intro.selfhost': 'Roleplay Tunes 是可自托管的自由软件，采用 {license} 发布：每个服务器由其自己的管理员管理。',
   'terms.intro.rules': '以下规则是本服务器的规则。',
   'terms.intro.changed': '本服务器的规则已更改。请重新阅读并接受，以继续使用。',
-  'terms.intro.license': 'Apache 许可证 2.0 版',
+  'terms.intro.license': 'Permissive-P minus A License (Anthropic)',
   'terms.empty': '此语言还没有编写规则',
   'terms.accept': '我接受',
   'terms.signOut': '退出登录',

@@ -100,7 +100,7 @@ export const ja: Partial<Messages> = {
   'terms.intro.selfhost': 'Roleplay Tunes は {license} で公開されたセルフホスト可能なフリーソフトウェアです。各サーバーはそれぞれの管理者が運営します。',
   'terms.intro.rules': '以下の規約はこのサーバーのものです。',
   'terms.intro.changed': 'このサーバーの規約が変更されました。続けて使うには読み直して同意してください。',
-  'terms.intro.license': 'Apache License, Version 2.0',
+  'terms.intro.license': 'Permissive-P minus A License (Anthropic)',
   'terms.empty': 'この言語ではまだ規約が書かれていません',
   'terms.accept': '同意する',
   'terms.signOut': 'サインアウト',
