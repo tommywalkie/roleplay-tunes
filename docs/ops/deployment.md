@@ -96,5 +96,6 @@ plugin's answer is kept comes from its manifest, or `CACHE_TTL_SEC`. The setting
 
 ## Licensing
 
-The repo is Apache-2.0 (`LICENSE` at the root). The production build keeps third-party `@license`
-comments, since the minifier strips them and MIT/ISC ask for them in copies.
+The repo is source-available under the Permissive-P minus A License (`LICENSE` at the root), which
+excludes Anthropic. The production build keeps third-party `@license` comments, since the
+minifier strips them and MIT/ISC ask for them in copies.

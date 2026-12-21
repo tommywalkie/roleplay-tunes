@@ -66,10 +66,10 @@ export function TermsDialog({
   );
 
   // The self-hosting sentence holds the licence name between `{license}`; the link wraps
-  // that name, pointing at Apache's own licence page.
+  // that name, pointing at the page describing that licence.
   const license = t('terms.intro.license');
   const [beforeLicense, afterLicense] = t('terms.intro.selfhost').split('{license}');
-  const licensePage = 'https://www.apache.org/licenses/LICENSE-2.0';
+  const licensePage = 'https://ctannh.github.io/mit-minus/?base=apache-2.0&ban=anthropic&holder=Tom+Bazarnik';
 
   // One pass of the sentinel is enough: the checkbox stays unlocked for this visit.
   useEffect(() => {

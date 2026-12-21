@@ -116,7 +116,7 @@ export const en = {
   'terms.intro.rules': 'The rules below are those of this server.',
   'terms.intro.changed':
     'The rules of this server have changed. Read them again and accept them to keep using it.',
-  'terms.intro.license': 'Apache License, Version 2.0',
+  'terms.intro.license': 'Permissive-P minus A License (Anthropic)',
   'terms.empty': 'No rules have been written in this language yet',
   'terms.accept': 'I accept',
   'terms.signOut': 'Sign out',
